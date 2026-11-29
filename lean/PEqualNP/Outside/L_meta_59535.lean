@@ -4526,6 +4526,539 @@ lemma impB_of_aut {pb sig : List ℕ} {Z Z' L u : ℕ}
   exact impB_of_sym (by simp only [symOk, Bool.and_eq_true, Nat.beq_eq]; exact ⟨⟨⟨hm, ht⟩, hr'⟩, hs⟩) h
 end sym
 
+section sym_pair
+
+noncomputable section
+def frcP (pw : List (ℕ × ℕ)) : (List (ℕ × ℕ) → Bool) → Bool :=
+  List.rec (motive := fun _ => (List (ℕ × ℕ) → Bool) → Bool) (fun h => h [])
+    (fun p _ ih h => st p.1 fun a => st p.2 fun b => ih fun r => h ((a, b) :: r)) pw
+def pairIn (pw : List (ℕ × ℕ)) (a b : ℕ) : Bool :=
+  List.rec (motive := fun _ => Bool) false
+    (fun p _ ih => Bool.rec (motive := fun _ => Bool) ih true
+      (Bool.rec (motive := fun _ => Bool) (Nat.beq p.1 b && Nat.beq p.2 a) true (Nat.beq p.1 a && Nat.beq p.2 b))) pw
+def pairsP2 (pw : List (ℕ × ℕ)) (h : X → X → Bool) (xs : List X) : Bool :=
+  List.rec (motive := fun _ => Bool) false (fun a r ih => Bool.rec (motive := fun _ => Bool) ih true
+    (scan (fun x => Bool.rec (motive := fun _ => Bool) false (h a x) (pairIn pw a.s x.s)) r)) xs
+def topP (l m g K : ℕ) (pw : List (ℕ × ℕ)) (ph k t z : ℕ) (v : List W) : Bool :=
+  Bool.rec (motive := fun _ => Bool) (tst (pos t) l (Nat.sub (Nat.succ k) t) v (fun y =>
+    Bool.rec (motive := fun _ => Bool) (Bool.rec (motive := fun _ => Bool) false (mv (look l m g K) l m g k t z v y) (Nat.beq ph 1)) true
+      (node (look1 l m g K K (Nat.sub k 1) t) (pos t) l m g (Nat.sub (Nat.sub k t) y) v.length z v (fun h xs => pairsP2 pw h (fs xs))))) true (Nat.ble v.length 1)
+def startvP (l m g B K t : ℕ) (pw : List (ℕ × ℕ)) (ph : ℕ) (v : List W) : Bool :=
+  Bool.rec (motive := fun _ => Bool) false
+    (child (fun z r => topP l m g K pw ph K t z r) g (fun h => h v) (Nat.sub B (sumc v)))
+    (Nat.ble v.length (Nat.sub (Nat.succ K) t))
+noncomputable def chkP (Q : List (ℕ × ℕ)) (Z K t : ℕ) (ps : List (ℕ × ℕ)) (ph : ℕ) : Bool :=
+  (fun l => (fun m => (fun P => (fun g => (fun B =>
+    frc (avl P m (rawL [])) (fun v => st l fun l => st m fun m => st g fun g => st B fun B =>
+      frcP (ps.map fun p => (Nat.land (rawP.getD p.1 0) m, Nat.land (rawP.getD p.2 0) m)) fun pw =>
+        anySub (pos t) l v 0 (fun r => startvP l m g B K t pw ph r)))
+    (pL (Q.map fun e => 16 + (K - e.2)))) (pL (Q.map fun _ => 16))) (PZ Q)) (mz Z)) (lz Z)
+end
+
+lemma frcP_eq (pw : List (ℕ × ℕ)) : ∀ h, frcP pw h = h pw := by
+  induction pw with
+  | nil => intro h; rfl
+  | cons p pw ih =>
+    intro h
+    change st p.1 (fun a => st p.2 (fun b => frcP pw (fun r => h ((a, b) :: r)))) = _
+    simp only [st_eq]; rw [ih]
+
+lemma pairIn_sym (pw : List (ℕ × ℕ)) (a b : ℕ) : pairIn pw a b = pairIn pw b a := by
+  induction pw with
+  | nil => rfl
+  | cons p pw ih =>
+    change (Bool.rec (motive := fun _ => Bool) (pairIn pw a b) true
+      (Bool.rec (motive := fun _ => Bool) (Nat.beq p.1 b && Nat.beq p.2 a) true (Nat.beq p.1 a && Nat.beq p.2 b)) : Bool) =
+      (Bool.rec (motive := fun _ => Bool) (pairIn pw b a) true
+      (Bool.rec (motive := fun _ => Bool) (Nat.beq p.1 a && Nat.beq p.2 b) true (Nat.beq p.1 b && Nat.beq p.2 a)) : Bool)
+    rw [ih]
+    cases Nat.beq p.1 a && Nat.beq p.2 b <;> cases Nat.beq p.1 b && Nat.beq p.2 a <;> rfl
+
+lemma pairIn_of_mem {pw : List (ℕ × ℕ)} {a b : ℕ}
+    (h : ∃ p ∈ pw, (p.1 = a ∧ p.2 = b) ∨ (p.1 = b ∧ p.2 = a)) : pairIn pw a b = true := by
+  induction pw with
+  | nil => obtain ⟨_, hp, _⟩ := h; simp at hp
+  | cons p pw ih =>
+    change (Bool.rec (motive := fun _ => Bool) (pairIn pw a b) true
+      (Bool.rec (motive := fun _ => Bool) (Nat.beq p.1 b && Nat.beq p.2 a) true (Nat.beq p.1 a && Nat.beq p.2 b)) : Bool) = true
+    obtain ⟨q, hq, hqm⟩ := h
+    simp only [List.mem_cons] at hq
+    rcases hq with rfl | hq
+    · rcases hqm with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      · simp [bR]
+      · cases Nat.beq q.1 q.2 && Nat.beq q.2 q.1 <;> simp [bR]
+    · rw [ih ⟨q, hq, hqm⟩]
+      cases Nat.beq p.1 a && Nat.beq p.2 b <;> cases Nat.beq p.1 b && Nat.beq p.2 a <;> rfl
+
+lemma pairsP2_false {pw : List (ℕ × ℕ)} {h : X → X → Bool} {xs : List X} (hp : pairsP2 pw h xs = false) :
+    xs.Pairwise (fun a b => pairIn pw a.s b.s = true → h a b = false) := by
+  induction xs with
+  | nil => simp
+  | cons a r ih =>
+    change (Bool.rec (motive := fun _ => Bool) (pairsP2 pw h r) true
+      (scan (fun x => Bool.rec (motive := fun _ => Bool) false (h a x) (pairIn pw a.s x.s)) r) : Bool) = false at hp
+    rw [bR] at hp
+    rw [List.pairwise_cons]
+    constructor
+    · intro b hbm hi
+      have h1 : scan (fun x => Bool.rec (motive := fun _ => Bool) false (h a x) (pairIn pw a.s x.s)) r = false := by
+        revert hp
+        cases scan (fun x => Bool.rec (motive := fun _ => Bool) false (h a x) (pairIn pw a.s x.s)) r <;> simp
+      have h2 := scan_false h1 b hbm
+      beta_reduce at h2
+      rw [bR] at h2
+      rwa [hi, Bool.cond_true] at h2
+    · apply ih; revert hp; cases pairsP2 pw h r <;> simp
+
+def pairHit (M : List (List (ℕ × ℕ) × ℕ)) (i j : ℕ) : Bool :=
+  M.any fun p => p.1.any fun q => (Nat.beq q.1 i && Nat.beq q.2 j) || (Nat.beq q.1 j && Nat.beq q.2 i)
+
+def mFullSym (Z : ℕ) (A : List (List ℕ × List ℕ)) (M : List (List (ℕ × ℕ) × ℕ)) : Bool :=
+  M.any (fun p => Nat.beq p.2 1) &&
+  (List.range 8).all fun i =>
+    (List.range 8).all fun j =>
+      let wi := rawP.getD i 0 &&& mz Z
+      let wj := rawP.getD j 0 &&& mz Z
+      if Nat.beq wi 0 || Nat.beq wi (mz Z) || Nat.beq wj 0 || Nat.beq wj (mz Z) || Nat.beq wi wj then true
+      else pairHit M i j || A.any (fun g => pairHit M (g.2.getD i 0) (g.2.getD j 0))
+
+lemma topP_un {l m g K : ℕ} {pw : List (ℕ × ℕ)} {ph k t z : ℕ} {v : List W}
+    (h : topP l m g K pw ph k t z v = false) :
+    2 ≤ v.length ∧ tst (pos' t) l (k + 1 - t) v (fun y =>
+      Bool.rec (motive := fun _ => Bool) (Bool.rec (motive := fun _ => Bool) false (mv (look l m g K) l m g k t z v y) (Nat.beq ph 1)) true
+        (node (look1 l m g K K (k - 1) t) (pos' t) l m g (k - t - y) v.length z v (fun h xs => pairsP2 pw h (fs xs)))) = false := by
+  change (Bool.rec (motive := fun _ => Bool) (tst (pos t) l (k + 1 - t) v (fun y =>
+    Bool.rec (motive := fun _ => Bool) (Bool.rec (motive := fun _ => Bool) false (mv (look l m g K) l m g k t z v y) (Nat.beq ph 1)) true
+      (node (look1 l m g K K (k - 1) t) (pos t) l m g (k - t - y) v.length z v (fun h xs => pairsP2 pw h (fs xs))))) true (Nat.ble v.length 1) : Bool) = false at h
+  rw [bR, pos_eq] at h
+  cases h0 : Nat.ble v.length 1 with
+  | true => rw [h0] at h; simp at h
+  | false =>
+    rw [h0, Bool.cond_false] at h
+    refine ⟨?_, h⟩
+    by_contra hc
+    rw [Nat.ble_eq_true_of_le (by omega)] at h0; simp at h0
+
+lemma chkP_to_topP {Q : List (ℕ × ℕ)} {Z L k t : ℕ} {S : Finset ℕ} {ps : List (ℕ × ℕ)} {ph : ℕ}
+    (hp : pOk Z Q = true) (hL : ∀ e ∈ Q, L - 1 - e.2 ≤ 15) (hI : ∀ e ∈ Q, ImpB [] e.1 e.2 t)
+    (hk : k < L) (hS : (S : Set ℕ) ⊆ C (mz Z) (WZ [] Z)) (hl : Live Z0 (mz Z) (tz Z) k t S)
+    (hmin : NoShort (mz Z) (tz Z) k t (C (mz Z) (WZ [] Z)))
+    (hchk : chkP Q Z (L - 1) t ps ph = false) :
+    ∃ (v : List W) (X : Ctx (PZ Q) (lz Z) (mz Z) (pL (Q.map fun _ => 16)) (tz Z)),
+      StOk (PZ Q) (tz Z) (lz Z) (L - 1) t (pL (Q.map fun e => 16 + (L - 1 - e.2)) - sumc v) v S ∧
+      (∀ w ∈ v, w.r = RZ [] Z w.s) ∧
+      topP (lz Z) (mz Z) (pL (Q.map fun _ => 16)) (L - 1)
+        (ps.map fun p => (Nat.land (rawP.getD p.1 0) (mz Z), Nat.land (rawP.getD p.2 0) (mz Z)))
+        ph (L - 1) t (pL (Q.map fun e => 16 + (L - 1 - e.2)) - sumc v) v = false := by
+  simp only [pOk, Bool.and_eq_true, Bool.not_eq_true', List.all_eq_true] at hp
+  obtain ⟨⟨hp0, hp1⟩, hp2⟩ := hp
+  have nb : ∀ {x y : ℕ}, Nat.beq x y = false → x ≠ y := fun h e => by rw [e, Nat.beq_refl] at h; simp at h
+  have hT : tz Z &&& mz Z = tz Z := by simp only [tz, nl, Nat.and_assoc, Nat.and_self]
+  classical
+  have hCS : C (mz Z) (S : Set ℕ) ⊆ C (mz Z) (WZ [] Z) := by
+    rintro x (hx | hx); exact hS hx; exact Or.inr hx
+  have hm : Min Z0 (mz Z) (tz Z) k t S := ⟨hl, hmin.mono hCS⟩
+  have hbd : ∀ x ∈ S, x &&& mz Z = x := by
+    intro x hx
+    rcases hS hx with ⟨w, _, rfl⟩ | h
+    · rw [Nat.and_assoc, Nat.and_self]
+    · simp at h; rcases h with rfl | rfl <;> simp
+  obtain ⟨h0, h1⟩ := hm.proper hT (nb hp0) (nb hp1) hbd
+  have hSW : (S : Set ℕ) ⊆ WZ [] Z := by
+    intro x hx
+    rcases hS hx with h | h
+    · exact h
+    · simp at h; rcases h with rfl | rfl
+      · exact absurd hx h0
+      · exact absurd hx h1
+  have hproj : ∀ e ∈ Q, mz e.1 &&& mz Z = mz e.1 ∧ tz e.1 ≠ 0 ∧ tz e.1 ≠ mz e.1 := by
+    intro e he; obtain ⟨⟨a, b⟩, c⟩ := hp2 e he; exact ⟨Nat.eq_of_beq_eq_true a, nb b, nb c⟩
+  have hno : ∀ e ∈ Q, ∀ q, q + t < e.2 → ¬ SolB (mz e.1) (tz Z &&& mz e.1) q t (C (mz e.1) (Im (mz e.1) S)) := by
+    intro e he q hq hs
+    have h3 := (hproj e he).1; rw [tz_sub h3] at hs
+    exact hI e he q hq (hs.mono le_rfl le_rfl (C_mono (Im_WZ h3 hSW)))
+  obtain ⟨a1, a2, a3⟩ := avl_spec (PZ Q) (mz Z) (rawL [])
+  set v := (avl (PZ Q) (mz Z) (rawL [])).filter (fun w => decide (w.s ∈ S)) with hv
+  have hsub : v.Sublist (avl (PZ Q) (mz Z) (rawL [])) := List.filter_sublist
+  have hnd : (v.map W.s).Nodup := by
+    rw [List.Nodup, List.pairwise_map]; exact (a1.sublist hsub).imp fun h => Nat.ne_of_gt h
+  have hrep : Rep v S := by
+    refine ⟨hnd, Finset.ext fun x => ?_⟩
+    rw [List.mem_toFinset, List.mem_map]
+    constructor
+    · rintro ⟨w, hw, rfl⟩; rw [hv, List.mem_filter] at hw; simpa using hw.2
+    · intro hx
+      obtain ⟨w, hw, rfl⟩ := hSW hx
+      obtain ⟨w', hw', e⟩ := a3 w hw (fun e => h0 (e ▸ hx)) (fun e => h1 (e ▸ hx))
+      exact ⟨w', by rw [hv, List.mem_filter]; exact ⟨hw', by simpa [e] using hx⟩, e⟩
+  have hwok : ∀ w ∈ v, WOk (PZ Q) w := by
+    intro w hw; obtain ⟨x, _, rfl⟩ := a2 w (hsub.subset hw); exact mkW_ok _ _
+  have hcod : ∀ w ∈ v, w.r = RZ [] Z w.s := by
+    intro w hw
+    obtain ⟨x, hx, rfl⟩ := a2 w (hsub.subset hw)
+    have : x &&& mz Z ∈ WZ [] Z := ⟨x, hx, rfl⟩
+    change 3 = RZ [] Z (x &&& mz Z); rw [RZ, if_pos this]
+  have hgood : ∀ w ∈ v, Good (lz Z) w.s := by
+    intro w hw; obtain ⟨x, hx, rfl⟩ := a2 w (hsub.subset hw); exact wire_good (rawL_sub (by simp) hx) Z
+  have hPlen : (PZ Q).length = Q.length := by simp [PZ]
+  have hPget : ∀ j < (PZ Q).length, (PZ Q).getD j 0 = mz (Q.getD j (0, L - 1)).1 ∧ Q.getD j (0, L - 1) ∈ Q := by
+    intro j hj; rw [hPlen] at hj
+    simp [PZ, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hj]
+  have X : Ctx (PZ Q) (lz Z) (mz Z) (pL (Q.map fun _ => 16)) (tz Z) := by
+    refine ⟨fun i hi => lz_lg Z i hi, fun j hj => ?_, ?_⟩
+    · obtain ⟨e1, e2⟩ := hPget j hj; have h3 := hproj _ e2; rw [e1, tz_sub h3.1]; exact h3
+    · rw [pL_pk, List.length_map, hPlen]
+      refine pk_congr fun j hj => ?_
+      rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hj]; rfl
+  have hcl : Cl (PZ Q) (tz Z) (L - 1) t (fun j => L - 1 - (Q.getD j (0, L - 1)).2) S := by
+    intro j hj q hq; obtain ⟨e1, e2⟩ := hPget j hj
+    have hq' : q + t + (L - 1 - (Q.getD j (0, L - 1)).2) < L - 1 := hq
+    rw [e1]; exact hno _ e2 q (by omega)
+  have hle := cnt_le X hrep hwok hcl hm (by omega)
+  have hst : StOk (PZ Q) (tz Z) (lz Z) (L - 1) t (pL (Q.map fun e => 16 + (L - 1 - e.2)) - sumc v) v S := by
+    refine ⟨hrep, hwok, hgood, _, fun j hj => hL _ (hPget j hj).2, hcl, ?_⟩
+    rw [sumc_eq hwok, pk16, pk_sub]; intro j hj; have := hle j hj; omega
+  have hcov : ∀ i, (lz Z).testBit i = true → (0 : ℕ).testBit i = true ∨ (cov (pos t) (lz Z) v).testBit i = true := by
+    intro i hli; right; rw [cov_bit]
+    obtain ⟨⟨m1, m2, t1, t2⟩, _⟩ := lz_lg Z i hli
+    obtain ⟨w, hw, hs⟩ := hl.cov m1 m2 t1 t2
+    obtain ⟨w', hw', rfl⟩ := hrep.mem.1 hw
+    exact ⟨w', hw', by rw [sp_bit, hli, pos_eq, hs]; rfl⟩
+  have hsz := hm.size.1
+  have hcard := hrep.card
+  have hble : Nat.ble v.length (Nat.sub (Nat.succ (L - 1)) t) = true :=
+    Nat.ble_eq_true_of_le (by change v.length ≤ L - 1 + 1 - t; omega)
+  simp only [chkP, frc_eq, st_eq, frcP_eq] at hchk
+  have h3 := anySub_false (by simp) hchk v hsub hcov
+  simp only [startvP, bR, hble, Bool.cond_true] at h3
+  exact ⟨v, X, hst, hcod, child_sound X (f := fun z r => topP (lz Z) (mz Z) _ (L - 1) _ ph (L - 1) t z r) (fun h => rfl) hst hm (by omega) h3⟩
+
+lemma topP_kill_bi {Q : List (ℕ × ℕ)} {Z L k0 t : ℕ} {d : Bool} {a b : ℕ} {S S1 : Finset ℕ} {ps : List (ℕ × ℕ)} {ph : ℕ}
+    (hp : pOk Z Q = true) (hL : ∀ e ∈ Q, L - 1 - e.2 ≤ 15) (hI : ∀ e ∈ Q, ImpB [] e.1 e.2 t)
+    (hk : k0 + 1 < L) (hS : (S : Set ℕ) ⊆ C (mz Z) (WZ [] Z))
+    (hl : Live Z0 (mz Z) (tz Z) (k0 + 1) t S)
+    (hmin : NoShort (mz Z) (tz Z) (k0 + 1) t (C (mz Z) (WZ [] Z)))
+    (hb : Bi Z0 d a b S S1) (hl1 : Live Z0 (mz Z) (tz Z) k0 t S1)
+    (hchk : chkP Q Z (L - 1) t ps ph = false)
+    (hpin : pairIn (ps.map fun p => (Nat.land (rawP.getD p.1 0) (mz Z), Nat.land (rawP.getD p.2 0) (mz Z))) a b = true) : False := by
+  obtain ⟨v, X, hst, hcod, htop⟩ := chkP_to_topP hp hL hI hk hS hl hmin hchk
+  have hCS : C (mz Z) (S : Set ℕ) ⊆ C (mz Z) (WZ [] Z) := by
+    rintro x (hx | hx); exact hS hx; exact Or.inr hx
+  have hminW : NoShort (mz Z) (tz Z) (k0 + 1) t (C (mz Z) ({x | RZ [] Z x ≠ 0} ∪ (S : Set ℕ))) := by
+    intro q u hu hq hs
+    rw [RZ_set] at hs
+    refine hmin q u hu hq (hs.mono le_rfl le_rfl ?_)
+    rintro x ((hx | hx) | hx)
+    · exact Or.inl hx
+    · exact hS hx
+    · exact Or.inr hx
+  have hminS : Min Z0 (mz Z) (tz Z) (k0 + 1) t S := ⟨hl, hmin.mono hCS⟩
+  obtain ⟨hlen, hun⟩ := topP_un htop
+  obtain ⟨y, hFy, hyk⟩ := tst_sound X hst hminS (by omega)
+  have hnd : node (look1 (lz Z) (mz Z) (pL (Q.map fun _ => 16)) (L - 1) (L - 1) (L - 1 - 1) t) (pos' t) (lz Z) (mz Z)
+      (pL (Q.map fun _ => 16)) (L - 1 - t - y) v.length (pL (Q.map fun e => 16 + (L - 1 - e.2)) - sumc v) v
+      (fun h xs => pairsP2 (ps.map fun p => (Nat.land (rawP.getD p.1 0) (mz Z), Nat.land (rawP.getD p.2 0) (mz Z))) h (fs xs)) = false :=
+    (or_false' X ((hFy _).symm.trans hun)).1
+  obtain ⟨wa, hwa, rfl⟩ := hst.rep.mem.1 hb.sub.1
+  obtain ⟨wb, hwb, rfl⟩ := hst.rep.mem.1 hb.sub.2.1
+  have hcard := hst.rep.card
+  obtain ⟨k, hkL⟩ : ∃ j, L - 1 = j + 1 := ⟨L - 2, by omega⟩
+  have hwa_r : wa.r ≠ 0 := by
+    rw [hcod wa hwa]
+    have hbd : ∀ x ∈ S, x &&& mz Z = x := by
+      intro x hx; rcases hS hx with ⟨w, _, rfl⟩ | h
+      · rw [Nat.and_assoc, Nat.and_self]
+      · simp at h; rcases h with rfl | rfl <;> simp
+    have hp' := hp; simp only [pOk, Bool.and_eq_true, Bool.not_eq_true'] at hp'
+    have nb : ∀ {x y : ℕ}, Nat.beq x y = false → x ≠ y := fun h e => by rw [e, Nat.beq_refl] at h; simp at h
+    have hT : tz Z &&& mz Z = tz Z := by simp only [tz, nl, Nat.and_assoc, Nat.and_self]
+    obtain ⟨h0, h1⟩ := hminS.proper hT (nb hp'.1.1) (nb hp'.1.2) hbd
+    have hwaS : wa.s ∈ WZ [] Z := by
+      rcases hS hb.sub.1 with h | h; exact h
+      simp at h; rcases h with h | h
+      · exact absurd (h ▸ hb.sub.1) h0
+      · exact absurd (h ▸ hb.sub.1) h1
+    rw [RZ, if_pos hwaS]; decide
+  have hwb_r : wb.r ≠ 0 := by
+    rw [hcod wb hwb]
+    have hbd : ∀ x ∈ S, x &&& mz Z = x := by
+      intro x hx; rcases hS hx with ⟨w, _, rfl⟩ | h
+      · rw [Nat.and_assoc, Nat.and_self]
+      · simp at h; rcases h with rfl | rfl <;> simp
+    have hp' := hp; simp only [pOk, Bool.and_eq_true, Bool.not_eq_true'] at hp'
+    have nb : ∀ {x y : ℕ}, Nat.beq x y = false → x ≠ y := fun h e => by rw [e, Nat.beq_refl] at h; simp at h
+    have hT : tz Z &&& mz Z = tz Z := by simp only [tz, nl, Nat.and_assoc, Nat.and_self]
+    obtain ⟨h0, h1⟩ := hminS.proper hT (nb hp'.1.1) (nb hp'.1.2) hbd
+    have hwbS : wb.s ∈ WZ [] Z := by
+      rcases hS hb.sub.2.1 with h | h; exact h
+      simp at h; rcases h with h | h
+      · exact absurd (h ▸ hb.sub.2.1) h0
+      · exact absurd (h ▸ hb.sub.2.1) h1
+    rw [RZ, if_pos hwbS]; decide
+  have hnd' : node (look1 (lz Z) (mz Z) (pL (Q.map fun _ => 16)) (L - 1) (L - 1) k t) (pos' t) (lz Z) (mz Z)
+      (pL (Q.map fun _ => 16)) (k + 1 - t - y) v.length (pL (Q.map fun e => 16 + (L - 1 - e.2)) - sumc v) v
+      (fun h xs => pairsP2 (ps.map fun p => (Nat.land (rawP.getD p.1 0) (mz Z), Nat.land (rawP.getD p.2 0) (mz Z))) h (fs xs)) = false := by
+    rwa [show L - 1 - 1 = k by omega, show L - 1 - t - y = k + 1 - t - y by omega] at hnd
+  have hst' : StOk (PZ Q) (tz Z) (lz Z) (k + 1) t (pL (Q.map fun e => 16 + (L - 1 - e.2)) - sumc v) v S := by
+    rw [← hkL]; exact hst
+  have hyk' : y = 0 ∨ y = 1 ∧ v.length + t = k + 1 ∧ NK Z0 (mz Z) (tz Z) (k0 + 1) t S := by
+    rw [hkL] at hyk; exact hyk
+  obtain ⟨z', r, hf, hst2, hmem⟩ := node_bi X hst' hminS (by omega) rfl rfl
+    (NK.sizeB hcard hminS (by omega) hb hl1 hyk') (eN_of hyk') hb hl1
+    (fun h xs hp2 a1 c1 ha1 hc1 hax hcy hxs => by
+      subst hxs
+      rw [hst.rep.inj ha1 hwa hax, hst.rep.inj hc1 hwb hcy]
+      set pw := ps.map fun p => (Nat.land (rawP.getD p.1 0) (mz Z), Nat.land (rawP.getD p.2 0) (mz Z))
+      have hpw := pairsP2_false hp2
+      haveI : Std.Symm (fun x1 x2 : L_meta_59535.X => pairIn pw x1.s x2.s = true → (h x1 x2 = false ∨ h x2 x1 = false)) :=
+        ⟨fun x1 x2 h1 e => (h1 (by rw [pairIn_sym]; exact e)).symm⟩
+      exact (hpw.imp (S := fun x1 x2 => pairIn pw x1.s x2.s = true → (h x1 x2 = false ∨ h x2 x1 = false)) fun h1 e => Or.inl (h1 e)).forall
+        (fs_mem (List.mem_map_of_mem hwa) hwa_r) (fs_mem (List.mem_map_of_mem hwb) hwb_r)
+        (fun e => hb.1 (congrArg L_meta_59535.X.s e)) hpin)
+    hnd'
+  have hfr : RZ [] Z (op d wa.s wb.s) = 0 := by
+    by_contra hne
+    obtain ⟨hsb, htk⟩ := hl1.solB
+    refine hminW (k0 - t) t le_rfl (by omega) (hsb.mono le_rfl le_rfl fun x hx => ?_)
+    have hx' := hb.sub.2.2 hx
+    simp only [Finset.mem_insert] at hx'
+    rcases hx' with rfl | hx'
+    · exact Or.inl (Or.inl hne)
+    · exact Or.inl (Or.inr hx')
+  refine look1_sound X (RZ_R [] Z) (RZ_R2 [] Z) (K := L - 1) (L - 1) k t z' r S1 hf hst2 ?_ k0 (by omega) hl1 ?_
+  · intro w hw
+    rcases hmem w hw with ⟨e1, e2⟩ | h
+    · rw [e1, e2, hfr]
+    · exact hcod w h
+  · intro q u hu hq hs'
+    refine hminW (q + 1) u hu (by omega) (.bi (d := d) (a := wa.s) (b := wb.s) (Or.inl (Or.inr hb.sub.1)) (Or.inl (Or.inr hb.sub.2.1)) (hs'.mono le_rfl le_rfl ?_))
+    rintro x ((hx | hx) | hx)
+    · exact Or.inr (Or.inl (Or.inl hx))
+    · have hx' := hb.sub.2.2 hx
+      simp only [Finset.mem_insert] at hx'
+      rcases hx' with rfl | hx'
+      · exact Or.inl rfl
+      · exact Or.inr (Or.inl (Or.inr hx'))
+    · exact Or.inr (Or.inr hx)
+
+theorem imp_of_live_sym {Q : List (ℕ × ℕ)} {Z L k t : ℕ} {S : Finset ℕ}
+    {A : List (List ℕ × List ℕ)} {M : List (List (ℕ × ℕ) × ℕ)}
+    (hp : pOk Z Q = true) (hL : ∀ e ∈ Q, L - 1 - e.2 ≤ 15) (hI : ∀ e ∈ Q, ImpB [] e.1 e.2 t)
+    (hA : ∀ g ∈ A, symOk g.1 g.2 Z Z = true)
+    (hMf : mFullSym Z A M = true)
+    (hchk : ∀ p ∈ M, chkP Q Z (L - 1) t p.1 p.2 = false)
+    (hk : k < L) (hS : (S : Set ℕ) ⊆ C (mz Z) (WZ [] Z)) (hl : Live Z0 (mz Z) (tz Z) k t S)
+    (hmin : NoShort (mz Z) (tz Z) k t (C (mz Z) (WZ [] Z))) : False := by
+  simp only [mFullSym, Bool.and_eq_true, List.any_eq_true, List.all_eq_true, List.mem_range] at hMf
+  obtain ⟨⟨p0, hp0M, hp01⟩, hcovP⟩ := hMf
+  have hCS : C (mz Z) (S : Set ℕ) ⊆ C (mz Z) (WZ [] Z) := by
+    rintro x (hx | hx); exact hS hx; exact Or.inr hx
+  have hminW : NoShort (mz Z) (tz Z) k t (C (mz Z) ({x | RZ [] Z x ≠ 0} ∪ (S : Set ℕ))) := by
+    intro q u hu hq hs
+    rw [RZ_set] at hs
+    refine hmin q u hu hq (hs.mono le_rfl le_rfl ?_)
+    rintro x ((hx | hx) | hx)
+    · exact Or.inl hx
+    · exact hS hx
+    · exact Or.inr hx
+  have hminS : Min Z0 (mz Z) (tz Z) k t S := ⟨hl, hmin.mono hCS⟩
+  rcases front (RZ_R2 [] Z) hl hminW with hlR | ⟨k0, d, a, b, S1, rfl, ha, hb', hb, hl1⟩
+  · -- First step is NOT / non-stock: killed by p0 with p0.2 = 1!
+    obtain ⟨v, X, hst, hcod, htop⟩ := chkP_to_topP hp hL hI hk hS hl hmin (hchk p0 hp0M)
+    obtain ⟨hlen, hun⟩ := topP_un htop
+    obtain ⟨y, hFy, hyk⟩ := tst_sound X hst hminS (by omega)
+    have hmv := (or_false' X ((hFy _).symm.trans hun)).2
+    rw [bR, hp01, Bool.cond_true] at hmv
+    exact mv_sound X (RZ_R [] Z) (look_sound X (RZ_R [] Z) (L - 1)) hst (fun w hw => Or.inr (hcod w hw)) hlen hmv k (by omega)
+      ⟨hlR, hminS.2⟩ (hyk.imp id fun ⟨q1, q2, q3⟩ => ⟨q1, q2, q3.toR⟩)
+  · -- First step is binary gate op d a b on stock wires a, b ∈ S ⊆ WZ [] Z!
+    have hp' := hp; simp only [pOk, Bool.and_eq_true, Bool.not_eq_true'] at hp'
+    have nb : ∀ {x y : ℕ}, Nat.beq x y = false → x ≠ y := fun h e => by rw [e, Nat.beq_refl] at h; simp at h
+    have hT : tz Z &&& mz Z = tz Z := by simp only [tz, nl, Nat.and_assoc, Nat.and_self]
+    have hbd : ∀ x ∈ S, x &&& mz Z = x := by
+      intro x hx; rcases hS hx with ⟨w, _, rfl⟩ | h
+      · rw [Nat.and_assoc, Nat.and_self]
+      · simp at h; rcases h with rfl | rfl <;> simp
+    obtain ⟨h0, h1⟩ := hminS.proper hT (nb hp'.1.1) (nb hp'.1.2) hbd
+    have hSW : (S : Set ℕ) ⊆ WZ [] Z := by
+      intro x hx; rcases hS hx with h | h; exact h
+      simp at h; rcases h with rfl | rfl
+      · exact absurd hx h0
+      · exact absurd hx h1
+    obtain ⟨wa, hwa, rfl⟩ := hSW hb.sub.1
+    obtain ⟨wb, hwb, rfl⟩ := hSW hb.sub.2.1
+    simp only [rawL, List.map_nil, List.append_nil] at hwa hwb
+    obtain ⟨i, hi, hwi⟩ := List.mem_iff_getElem.1 hwa
+    obtain ⟨j, hj, hwj⟩ := List.mem_iff_getElem.1 hwb
+    have hi8 : i < 8 := by simpa [rawP] using hi
+    have hj8 : j < 8 := by simpa [rawP] using hj
+    have ei : wa = rawP.getD i 0 := hwi.symm.trans (by simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi])
+    have ej : wb = rawP.getD j 0 := hwj.symm.trans (by simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj])
+    subst ei; subst ej
+    have hcovij := hcovP i hi8 j hj8
+    have hne0_a : rawP.getD i 0 &&& mz Z ≠ 0 := fun e => h0 (e ▸ hb.sub.1)
+    have hne1_a : rawP.getD i 0 &&& mz Z ≠ mz Z := fun e => h1 (e ▸ hb.sub.1)
+    have hne0_b : rawP.getD j 0 &&& mz Z ≠ 0 := fun e => h0 (e ▸ hb.sub.2.1)
+    have hne1_b : rawP.getD j 0 &&& mz Z ≠ mz Z := fun e => h1 (e ▸ hb.sub.2.1)
+    have beqF : ∀ {x y : ℕ}, x ≠ y → Nat.beq x y = false := fun {x y} h => by
+      cases hq : Nat.beq x y
+      · rfl
+      · exact absurd (Nat.eq_of_beq_eq_true hq) h
+    have hcond : (Nat.beq (rawP.getD i 0 &&& mz Z) 0 || Nat.beq (rawP.getD i 0 &&& mz Z) (mz Z) ||
+                  Nat.beq (rawP.getD j 0 &&& mz Z) 0 || Nat.beq (rawP.getD j 0 &&& mz Z) (mz Z) ||
+                  Nat.beq (rawP.getD i 0 &&& mz Z) (rawP.getD j 0 &&& mz Z)) = false := by
+      rw [beqF hne0_a, beqF hne1_a, beqF hne0_b, beqF hne1_b, beqF hb.1]; rfl
+    change (if (Nat.beq (rawP.getD i 0 &&& mz Z) 0 || Nat.beq (rawP.getD i 0 &&& mz Z) (mz Z) ||
+                Nat.beq (rawP.getD j 0 &&& mz Z) 0 || Nat.beq (rawP.getD j 0 &&& mz Z) (mz Z) ||
+                Nat.beq (rawP.getD i 0 &&& mz Z) (rawP.getD j 0 &&& mz Z)) = true
+            then true
+            else pairHit M i j || A.any (fun g => pairHit M (g.2.getD i 0) (g.2.getD j 0))) = true at hcovij
+    rw [hcond, if_neg (by simp)] at hcovij
+    rw [Bool.or_eq_true] at hcovij
+    rcases hcovij with hdir | hsym
+    · -- Direct hit in M!
+      simp only [pairHit, List.any_eq_true, Bool.or_eq_true, Bool.and_eq_true, Nat.beq_eq] at hdir
+      obtain ⟨p, hpM, q, hq1, hqm⟩ := hdir
+      have hpin : pairIn (p.1.map fun q => (Nat.land (rawP.getD q.1 0) (mz Z), Nat.land (rawP.getD q.2 0) (mz Z)))
+          (rawP.getD i 0 &&& mz Z) (rawP.getD j 0 &&& mz Z) = true := by
+        apply pairIn_of_mem
+        refine ⟨(Nat.land (rawP.getD q.1 0) (mz Z), Nat.land (rawP.getD q.2 0) (mz Z)), List.mem_map_of_mem hq1, ?_⟩
+        rcases hqm with ⟨h1, h2⟩ | ⟨h1, h2⟩
+        · exact Or.inl ⟨by rw [h1]; rfl, by rw [h2]; rfl⟩
+        · exact Or.inr ⟨by rw [h1]; rfl, by rw [h2]; rfl⟩
+      exact topP_kill_bi hp hL hI hk hS hl hmin hb hl1 (hchk p hpM) hpin
+    · -- Symmetry hit via g = (pb, sig) ∈ A!
+      simp only [List.any_eq_true, pairHit, Bool.or_eq_true, Bool.and_eq_true, Nat.beq_eq] at hsym
+      obtain ⟨g, hgA, p, hpM, q, hq1, hqm⟩ := hsym
+      have hok := hA g hgA
+      simp only [symOk, Bool.and_eq_true, Nat.beq_eq, List.all_eq_true, List.mem_range] at hok
+      obtain ⟨⟨⟨hmEq, htEq⟩, hrEq⟩, hsLt⟩ := hok
+      set i' := g.2.getD i 0
+      set j' := g.2.getD j 0
+      have hi'8 : i' < 8 := by have := Nat.le_of_ble_eq_true (hsLt i hi8); omega
+      have hj'8 : j' < 8 := by have := Nat.le_of_ble_eq_true (hsLt j hj8); omega
+      have ha' : phiFull g.1 (rawP.getD i 0 &&& mz Z) = rawP.getD i' 0 &&& mz Z := hrEq i hi8
+      have hb'_eq : phiFull g.1 (rawP.getD j 0 &&& mz Z) = rawP.getD j' 0 &&& mz Z := hrEq j hj8
+      have ha'_mem : rawP.getD i' 0 &&& mz Z ∈ WZ [] Z := by
+        have hlt : i' < rawP.length := by simpa [rawP] using hi'8
+        refine ⟨rawP[i'], by simp [rawL], ?_⟩
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]; rfl
+      have hb'_mem : rawP.getD j' 0 &&& mz Z ∈ WZ [] Z := by
+        have hlt : j' < rawP.length := by simpa [rawP] using hj'8
+        refine ⟨rawP[j'], by simp [rawL], ?_⟩
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]; rfl
+      -- Map hl1.solB through phiFull g.1!
+      obtain ⟨hs1, htk0⟩ := hl1.solB
+      have hs1_sub : (S1 : Set ℕ) ⊆ insert (op d (rawP.getD i 0 &&& mz Z) (rawP.getD j 0 &&& mz Z)) (C (mz Z) (WZ [] Z)) := by
+        intro x hx
+        have hx' := hb.sub.2.2 hx
+        simp only [Finset.mem_insert] at hx'
+        rcases hx' with rfl | hx'
+        · exact Set.mem_insert _ _
+        · exact Set.mem_insert_of_mem _ (hS hx')
+      have hsol1' : SolB (mz Z) (tz Z) (k0 - t) t (insert (op d (rawP.getD i' 0 &&& mz Z) (rawP.getD j' 0 &&& mz Z)) (C (mz Z) (WZ [] Z))) := by
+        rw [← htEq]
+        refine (hs1.mono le_rfl le_rfl hs1_sub).map_phi g.1 hmEq fun x hx => ?_
+        rcases hx with rfl | hx
+        · rw [phiFull_op, ha', hb'_eq]; exact Set.mem_insert _ _
+        · exact Set.mem_insert_of_mem _ (phiFull_C_of g.1 g.2 Z Z hmEq
+            (by rw [List.all_eq_true]; intro r hr; rw [Nat.beq_eq]; exact hrEq r (List.mem_range.1 hr))
+            (by rw [List.all_eq_true]; intro r hr; exact hsLt r (List.mem_range.1 hr)) hx)
+      obtain ⟨k1, hk1, t1, ht1, S1', hS1', hl1'⟩ := hsol1'.live
+      have hmem_op : op d (rawP.getD i' 0 &&& mz Z) (rawP.getD j' 0 &&& mz Z) ∈ S1' := by
+        by_contra hnot
+        have hsub0 : (S1' : Set ℕ) ⊆ C (mz Z) (WZ [] Z) := fun x hx =>
+          (hS1' hx).resolve_left fun e => hnot (e ▸ hx)
+        exact hmin k1 t1 ht1 (by omega) (by simpa [show k1 + t1 - t1 = k1 by omega] using hl1'.solB.1.mono le_rfl le_rfl hsub0)
+      have hne' : rawP.getD i' 0 &&& mz Z ≠ rawP.getD j' 0 &&& mz Z := by
+        intro heq
+        have hsub0 : (S1' : Set ℕ) ⊆ C (mz Z) (WZ [] Z) := by
+          intro x hx
+          rcases hS1' hx with rfl | hx'
+          · rw [heq, op_self]; exact Or.inl hb'_mem
+          · exact hx'
+        exact hmin k1 t1 ht1 (by omega) (by simpa [show k1 + t1 - t1 = k1 by omega] using hl1'.solB.1.mono le_rfl le_rfl hsub0)
+      have hk1t1 : k1 + t1 = k0 := by
+        by_contra hne_k
+        have hlt_k : k1 + t1 < k0 := by omega
+        have hsol_short : SolB (mz Z) (tz Z) (k1 + 1) t1 (C (mz Z) (WZ [] Z)) :=
+          .bi (d := d) (Or.inl ha'_mem) (Or.inl hb'_mem)
+            (by simpa [show k1 + t1 - t1 = k1 by omega] using hl1'.solB.1.mono le_rfl le_rfl hS1')
+        exact hmin (k1 + 1) t1 ht1 (by omega) hsol_short
+      have ht1_eq : t1 = t := by
+        by_contra hne_t
+        have hlt_t : t1 < t := by omega
+        have hsol_short : SolB (mz Z) (tz Z) (k1 + 1) t1 (C (mz Z) (WZ [] Z)) :=
+          .bi (d := d) (Or.inl ha'_mem) (Or.inl hb'_mem)
+            (by simpa [show k1 + t1 - t1 = k1 by omega] using hl1'.solB.1.mono le_rfl le_rfl hS1')
+        exact hmin (k1 + 1) t1 (by omega) (by omega) hsol_short
+      subst t1
+      set U' := S1'.erase (op d (rawP.getD i' 0 &&& mz Z) (rawP.getD j' 0 &&& mz Z))
+      set S' := insert (rawP.getD i' 0 &&& mz Z) (insert (rawP.getD j' 0 &&& mz Z) U')
+      have hS'_sub : (S' : Set ℕ) ⊆ C (mz Z) (WZ [] Z) := by
+        intro x hx
+        simp only [S', U', Finset.coe_insert, Set.mem_insert_iff, Finset.mem_coe, Finset.mem_erase] at hx
+        rcases hx with rfl | rfl | ⟨hne_op, hxS1⟩
+        · exact Or.inl ha'_mem
+        · exact Or.inl hb'_mem
+        · exact (hS1' hxS1).resolve_left hne_op
+      have hl1'_eq : Live Z0 (mz Z) (tz Z) k0 t S1' := hk1t1 ▸ hl1'
+      have hU' : insert (op d (rawP.getD i' 0 &&& mz Z) (rawP.getD j' 0 &&& mz Z)) U' = S1' :=
+        Finset.insert_erase hmem_op
+      have hl' : Live Z0 (mz Z) (tz Z) (k0 + 1) t S' :=
+        .bi (d := d) hne' (al0 _ _ _) (hU'.symm ▸ hl1'_eq)
+      have hb_step' : Bi Z0 d (rawP.getD i' 0 &&& mz Z) (rawP.getD j' 0 &&& mz Z) S' S1' :=
+        ⟨hne', U', rfl, (Finset.insert_erase hmem_op).symm, al0 _ _ _⟩
+      have hpin : pairIn (p.1.map fun q => (Nat.land (rawP.getD q.1 0) (mz Z), Nat.land (rawP.getD q.2 0) (mz Z)))
+          (rawP.getD i' 0 &&& mz Z) (rawP.getD j' 0 &&& mz Z) = true := by
+        apply pairIn_of_mem
+        refine ⟨(Nat.land (rawP.getD q.1 0) (mz Z), Nat.land (rawP.getD q.2 0) (mz Z)), List.mem_map_of_mem hq1, ?_⟩
+        rcases hqm with ⟨h1, h2⟩ | ⟨h1, h2⟩
+        · exact Or.inl ⟨by rw [h1]; rfl, by rw [h2]; rfl⟩
+        · exact Or.inr ⟨by rw [h1]; rfl, by rw [h2]; rfl⟩
+      exact topP_kill_bi hp hL hI hk hS'_sub hl' hmin hb_step' hl1'_eq (hchk p hpM) hpin
+
+theorem imp0_of_sym {Q : List (ℕ × ℕ)} {Z L : ℕ}
+    {A : List (List ℕ × List ℕ)} {M : List (List (ℕ × ℕ) × ℕ)}
+    (hp : pOk Z Q = true) (hL : ∀ e ∈ Q, L - 1 - e.2 ≤ 15) (hI : ∀ e ∈ Q, ImpB [] e.1 e.2 0)
+    (hA : ∀ g ∈ A, symOk g.1 g.2 Z Z = true)
+    (hMf : mFullSym Z A M = true)
+    (hchk : ∀ p ∈ M, chkP Q Z (L - 1) 0 p.1 p.2 = false) :
+    ImpB [] Z L 0 := by
+  intro q hq hsol
+  classical
+  have hex : ∃ q, SolB (mz Z) (tz Z) q 0 (C (mz Z) (WZ [] Z)) := ⟨q, hsol⟩
+  have hqL : Nat.find hex < L := lt_of_le_of_lt (Nat.find_min' hex hsol) (by omega)
+  obtain ⟨k, hk, t, ht, S, hS, hl⟩ := (Nat.find_spec hex).live
+  obtain rfl : t = 0 := by omega
+  have hkeq : k = Nat.find hex := le_antisymm hk (Nat.find_min' hex (by simpa using hl.solB.1.mono le_rfl le_rfl hS))
+  have hns : NoShort (mz Z) (tz Z) k 0 (C (mz Z) (WZ [] Z)) :=
+    NoShort.of_imp0 fun q' hq' hs => Nat.find_min hex (by omega) hs
+  exact imp_of_live_sym hp hL hI hA hMf hchk (by omega) hS (by simpa using hl) hns
+
+theorem imp1_stepPart_sym {Q : List (ℕ × ℕ)} {Z L : ℕ}
+    {A : List (List ℕ × List ℕ)} {M : List (List (ℕ × ℕ) × ℕ)}
+    (hp : pOk Z Q = true) (hL : ∀ e ∈ Q, L - e.2 ≤ 15)
+    (h0 : ImpB [] Z L 0) (h1 : ImpB [] Z L 1) (hI : ∀ e ∈ Q, ImpB [] e.1 e.2 1)
+    (hA : ∀ g ∈ A, symOk g.1 g.2 Z Z = true)
+    (hMf : mFullSym Z A M = true)
+    (hchk : ∀ p ∈ M, chkP Q Z L 1 p.1 p.2 = false) :
+    ImpB [] Z (L + 1) 1 := by
+  intro q hq hs
+  obtain ⟨k, hk, t, ht, S, hS, hl⟩ := hs.live
+  rcases Nat.le_one_iff_eq_zero_or_eq_one.1 ht with rfl | rfl
+  · exact h0 k (by omega) (by simpa using hl.solB.1.mono le_rfl le_rfl hS)
+  · by_cases hlt : k + 1 < L
+    · exact h1 k hlt (by
+        have := hl.solB.1.mono le_rfl le_rfl hS
+        simpa [show k + 1 - 1 = k by omega] using this)
+    · have heq : k + 1 = L := by omega
+      have hns : NoShort (mz Z) (tz Z) (k + 1) 1 (C (mz Z) (WZ [] Z)) :=
+        NoShort.of_imp01 (fun q' hq' => h0 q' (by omega)) (fun q' hq' => h1 q' (by omega))
+      exact imp_of_live_sym (L := L + 1) hp (by simpa using hL) hI hA hMf hchk (by omega) hS hl hns
+
+end sym_pair
+
 def joinU (_ _ : Unit) : Unit := ()
 noncomputable def seqL0_0 : { _u : Unit // True } := ⟨(), trivial⟩
 lemma okAll1_of {Q : List (ℕ × ℕ)} {S : List (ℕ × ℕ × ℕ × ℕ)} {R0 R1 : List (ℕ × ℕ)}
@@ -4552,6 +5085,17 @@ lemma sub_impB {A B : List (ℕ × ℕ)} {t : ℕ} (hB : ∀ e ∈ B, ImpB [] e.
   have e1 : b.1 = e.1 := Nat.eq_of_beq_eq_true hbe.1
   have e2 : b.2 = e.2 := Nat.eq_of_beq_eq_true hbe.2
   rw [← e1, ← e2]; exact hB b hb
+lemma symOk_of_aut {pb sig : List ℕ} {Z Z' : ℕ}
+    (haut : autOk pb sig = true) (hm : Nat.beq (phiFull pb (mz Z)) (mz Z') = true) :
+    symOk pb sig Z Z' = true := by
+  simp only [autOk, Bool.and_eq_true, Nat.beq_eq] at haut hm
+  obtain ⟨⟨htg, hr⟩, hs⟩ := haut
+  have ht : phiFull pb (tz Z) = tz Z' := by simp only [tz, nl, phiFull_and, htg, hm]
+  have hr' : (List.range 8).all (fun i => Nat.beq (phiFull pb (rawP.getD i 0 &&& mz Z)) (rawP.getD (sig.getD i 0) 0 &&& mz Z')) = true := by
+    rw [List.all_eq_true]; intro i hi
+    have hri := Nat.eq_of_beq_eq_true (List.all_eq_true.1 hr i hi)
+    simp only [phiFull_and, hri, hm, Nat.beq_refl]
+  simp only [symOk, Bool.and_eq_true, Nat.beq_eq]; exact ⟨⟨⟨hm, ht⟩, hr'⟩, hs⟩
 lemma symList_impB {pb sig : List ℕ} {S : List (ℕ × ℕ × ℕ)} {R : List (ℕ × ℕ)} {u : ℕ}
     (haut : autOk pb sig = true) (hR : ∀ e ∈ R, ImpB [] e.1 e.2 u)
     (hmz : S.all (fun s => Nat.beq (phiFull pb (mz s.1)) (mz s.2.1)) = true)
@@ -4570,11 +5114,53 @@ set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 noncomputable def seqL0_1 : { _u : Unit // autOk pbit_a0 sig_a0 = true } := ⟨seqL0_0.1, by decide +kernel⟩
 lemma aut_0_ok : autOk pbit_a0 sig_a0 = true := seqL0_1.2
+def pbit_l0 : List ℕ := [0, 46, 48, 41, 44, 47, 42, 45, 43, 0, 0, 0, 0, 0, 0, 76, 75, 0, 21, 25, 22, 18, 24, 19, 23, 20, 0, 0, 0, 0, 0, 0, 79, 78, 0, 56, 55, 0, 33, 32, 0, 63, 65, 61, 64, 58, 59, 62, 60, 0, 0, 0, 0, 0, 0, 82, 81, 0, 8, 1, 5, 7, 2, 3, 6, 4, 0, 0, 0, 0, 0, 0, 35, 36, 0, 73, 72, 0, 39, 38, 0, 15, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 217, 219, 215, 218, 213, 216, 214, 0, 0, 222, 0, 0, 0, 0, 197, 201, 198, 200, 195, 199, 196, 0, 0, 204, 0, 0, 0, 0, 229, 0, 155, 149, 152, 154, 150, 153, 151, 0, 0, 158, 0, 0, 0, 0, 209, 0, 169, 166, 163, 168, 164, 167, 165, 0, 0, 172, 0, 0, 0, 0, 227, 0, 177, 0, 185, 182, 184, 179, 180, 183, 181, 0, 0, 188, 0, 0, 0, 0, 211, 0, 193, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 466, 467, 0, 468, 0, 0, 414, 0, 416, 0, 0, 497, 499, 496, 500, 498, 501, 495, 0, 0, 0, 0, 510, 509, 511, 506, 507, 508, 0, 0, 0, 0, 0, 0, 0, 351, 350, 353, 0, 0, 422, 424, 419, 420, 423, 418, 421, 0, 0, 0, 0, 434, 432, 429, 433, 430, 431, 0, 0, 0, 0, 0, 0, 0, 356, 0, 358, 0, 473, 472, 477, 474, 475, 471, 476, 0, 0, 0, 0, 486, 485, 482, 483, 487, 484, 0, 0, 0, 0, 0, 0, 0, 365, 363, 366, 364, 367, 361, 362, 0, 0, 0, 0, 377, 376, 372, 373, 374, 375, 0, 0, 0, 0, 0, 0, 0, 386, 385, 387, 0, 0, 446, 443, 447, 448, 442, 444, 445, 0, 0, 0, 0, 458, 456, 453, 454, 455, 457, 0, 0, 0, 0, 0, 0, 0, 394, 392, 395, 390, 396, 393, 391, 0, 0, 0, 0, 406, 405, 401, 402, 403, 404, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 576, 575, 572, 573, 574, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+def sig_l0 : List ℕ := [2, 3, 4, 1, 0, 5, 6, 7]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+noncomputable def seqL0_2 : { _u : Unit // symOk pbit_l0 sig_l0 160 160 = true } := ⟨seqL0_1.1, by decide +kernel⟩
+lemma loc_0_ok : symOk pbit_l0 sig_l0 160 160 = true := seqL0_2.2
+def pbit_l1 : List ℕ := [0, 59, 60, 63, 64, 62, 65, 58, 61, 0, 0, 0, 0, 0, 0, 72, 73, 0, 18, 20, 24, 21, 23, 25, 19, 22, 0, 0, 0, 0, 0, 0, 38, 39, 0, 81, 82, 0, 78, 79, 0, 3, 4, 7, 6, 8, 1, 2, 5, 0, 0, 0, 0, 0, 0, 16, 15, 0, 43, 46, 47, 45, 48, 41, 42, 44, 0, 0, 0, 0, 0, 0, 56, 55, 0, 36, 35, 0, 32, 33, 0, 76, 75, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 180, 181, 184, 183, 185, 179, 182, 0, 0, 188, 0, 0, 0, 0, 163, 165, 168, 167, 169, 164, 166, 0, 0, 172, 0, 0, 0, 0, 193, 0, 214, 217, 218, 216, 219, 213, 215, 0, 0, 222, 0, 0, 0, 0, 227, 0, 196, 200, 197, 199, 201, 195, 198, 0, 0, 204, 0, 0, 0, 0, 211, 0, 229, 0, 151, 154, 153, 155, 149, 150, 152, 0, 0, 158, 0, 0, 0, 0, 177, 0, 209, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 386, 385, 0, 387, 0, 0, 356, 0, 358, 0, 0, 395, 396, 392, 393, 390, 391, 394, 0, 0, 0, 0, 403, 402, 404, 406, 405, 401, 0, 0, 0, 0, 0, 0, 0, 467, 466, 468, 0, 0, 475, 476, 472, 477, 471, 473, 474, 0, 0, 0, 0, 484, 483, 486, 487, 485, 482, 0, 0, 0, 0, 0, 0, 0, 414, 0, 416, 0, 447, 443, 445, 448, 442, 446, 444, 0, 0, 0, 0, 455, 454, 458, 456, 457, 453, 0, 0, 0, 0, 0, 0, 0, 498, 496, 501, 500, 495, 497, 499, 0, 0, 0, 0, 508, 507, 510, 509, 511, 506, 0, 0, 0, 0, 0, 0, 0, 350, 351, 353, 0, 0, 367, 363, 361, 362, 365, 366, 364, 0, 0, 0, 0, 375, 373, 377, 376, 372, 374, 0, 0, 0, 0, 0, 0, 0, 423, 419, 418, 422, 421, 420, 424, 0, 0, 0, 0, 431, 430, 434, 432, 429, 433, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 574, 573, 576, 575, 572, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+def sig_l1 : List ℕ := [4, 1, 0, 3, 2, 5, 6, 7]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+noncomputable def seqL0_3 : { _u : Unit // symOk pbit_l1 sig_l1 160 160 = true } := ⟨seqL0_2.1, by decide +kernel⟩
+lemma loc_1_ok : symOk pbit_l1 sig_l1 160 160 = true := seqL0_3.2
+def pbit_l2 : List ℕ := [0, 1, 5, 3, 6, 2, 4, 8, 7, 0, 0, 0, 0, 0, 0, 35, 36, 0, 21, 22, 23, 18, 19, 20, 25, 24, 0, 0, 0, 0, 0, 0, 33, 32, 0, 15, 16, 0, 39, 38, 0, 41, 44, 45, 42, 43, 46, 48, 47, 0, 0, 0, 0, 0, 0, 75, 76, 0, 61, 59, 62, 58, 60, 63, 65, 64, 0, 0, 0, 0, 0, 0, 81, 82, 0, 55, 56, 0, 79, 78, 0, 72, 73, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 149, 152, 153, 150, 151, 155, 154, 0, 0, 158, 0, 0, 0, 0, 197, 198, 199, 195, 196, 201, 200, 0, 0, 204, 0, 0, 0, 0, 209, 0, 182, 180, 183, 179, 181, 185, 184, 0, 0, 188, 0, 0, 0, 0, 211, 0, 166, 167, 163, 164, 165, 169, 168, 0, 0, 172, 0, 0, 0, 0, 177, 0, 193, 0, 215, 216, 213, 214, 217, 219, 218, 0, 0, 222, 0, 0, 0, 0, 229, 0, 227, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 350, 351, 0, 353, 0, 0, 414, 0, 416, 0, 0, 418, 421, 419, 420, 422, 424, 423, 0, 0, 0, 0, 429, 432, 433, 431, 430, 434, 0, 0, 0, 0, 0, 0, 0, 385, 386, 387, 0, 0, 442, 444, 443, 445, 446, 447, 448, 0, 0, 0, 0, 453, 456, 455, 457, 454, 458, 0, 0, 0, 0, 0, 0, 0, 356, 0, 358, 0, 361, 363, 364, 362, 365, 367, 366, 0, 0, 0, 0, 372, 376, 375, 373, 374, 377, 0, 0, 0, 0, 0, 0, 0, 390, 392, 391, 393, 394, 395, 396, 0, 0, 0, 0, 401, 405, 403, 402, 404, 406, 0, 0, 0, 0, 0, 0, 0, 466, 467, 468, 0, 0, 495, 496, 497, 499, 498, 501, 500, 0, 0, 0, 0, 506, 509, 508, 507, 510, 511, 0, 0, 0, 0, 0, 0, 0, 471, 472, 473, 475, 474, 477, 476, 0, 0, 0, 0, 482, 485, 484, 483, 486, 487, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 572, 575, 574, 573, 576, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+def sig_l2 : List ℕ := [0, 3, 2, 1, 4, 5, 6, 7]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+noncomputable def seqL0_4 : { _u : Unit // symOk pbit_l2 sig_l2 160 160 = true } := ⟨seqL0_3.1, by decide +kernel⟩
+lemma loc_2_ok : symOk pbit_l2 sig_l2 160 160 = true := seqL0_4.2
+def pbit_l3 : List ℕ := [0, 46, 47, 41, 42, 48, 44, 43, 45, 0, 0, 0, 0, 0, 0, 56, 55, 0, 18, 24, 19, 21, 25, 22, 20, 23, 0, 0, 0, 0, 0, 0, 78, 79, 0, 76, 75, 0, 32, 33, 0, 63, 64, 58, 65, 61, 59, 60, 62, 0, 0, 0, 0, 0, 0, 73, 72, 0, 7, 1, 2, 8, 5, 3, 4, 6, 0, 0, 0, 0, 0, 0, 15, 16, 0, 82, 81, 0, 38, 39, 0, 35, 36, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 217, 218, 213, 219, 215, 214, 216, 0, 0, 222, 0, 0, 0, 0, 163, 168, 164, 169, 166, 165, 167, 0, 0, 172, 0, 0, 0, 0, 227, 0, 154, 149, 150, 155, 152, 151, 153, 0, 0, 158, 0, 0, 0, 0, 177, 0, 200, 195, 197, 201, 198, 196, 199, 0, 0, 204, 0, 0, 0, 0, 229, 0, 209, 0, 184, 179, 185, 182, 180, 181, 183, 0, 0, 188, 0, 0, 0, 0, 193, 0, 211, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 466, 467, 0, 468, 0, 0, 356, 0, 358, 0, 0, 473, 474, 472, 477, 475, 476, 471, 0, 0, 0, 0, 486, 483, 487, 482, 485, 484, 0, 0, 0, 0, 0, 0, 0, 351, 350, 353, 0, 0, 365, 366, 363, 364, 367, 361, 362, 0, 0, 0, 0, 377, 373, 372, 374, 376, 375, 0, 0, 0, 0, 0, 0, 0, 414, 0, 416, 0, 497, 496, 500, 499, 498, 495, 501, 0, 0, 0, 0, 510, 507, 506, 509, 511, 508, 0, 0, 0, 0, 0, 0, 0, 422, 419, 424, 420, 423, 418, 421, 0, 0, 0, 0, 434, 430, 429, 432, 433, 431, 0, 0, 0, 0, 0, 0, 0, 386, 385, 387, 0, 0, 394, 392, 395, 396, 390, 391, 393, 0, 0, 0, 0, 406, 402, 401, 405, 403, 404, 0, 0, 0, 0, 0, 0, 0, 446, 443, 447, 442, 448, 445, 444, 0, 0, 0, 0, 458, 454, 453, 456, 455, 457, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 576, 573, 572, 575, 574, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+def sig_l3 : List ℕ := [2, 1, 4, 3, 0, 5, 6, 7]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+noncomputable def seqL0_5 : { _u : Unit // symOk pbit_l3 sig_l3 160 160 = true } := ⟨seqL0_4.1, by decide +kernel⟩
+lemma loc_3_ok : symOk pbit_l3 sig_l3 160 160 = true := seqL0_5.2
+def pbit_l4 : List ℕ := [0, 3, 6, 1, 5, 4, 2, 8, 7, 0, 0, 0, 0, 0, 0, 36, 35, 0, 21, 23, 22, 18, 20, 19, 25, 24, 0, 0, 0, 0, 0, 0, 39, 38, 0, 16, 15, 0, 33, 32, 0, 59, 62, 61, 60, 58, 63, 65, 64, 0, 0, 0, 0, 0, 0, 81, 82, 0, 45, 41, 44, 43, 42, 46, 48, 47, 0, 0, 0, 0, 0, 0, 75, 76, 0, 72, 73, 0, 79, 78, 0, 55, 56, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 180, 183, 182, 181, 179, 185, 184, 0, 0, 188, 0, 0, 0, 0, 197, 199, 198, 196, 195, 201, 200, 0, 0, 204, 0, 0, 0, 0, 211, 0, 153, 149, 152, 151, 150, 155, 154, 0, 0, 158, 0, 0, 0, 0, 209, 0, 167, 166, 163, 165, 164, 169, 168, 0, 0, 172, 0, 0, 0, 0, 193, 0, 177, 0, 216, 215, 214, 213, 217, 219, 218, 0, 0, 222, 0, 0, 0, 0, 229, 0, 227, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 385, 386, 0, 387, 0, 0, 414, 0, 416, 0, 0, 442, 444, 443, 445, 447, 448, 446, 0, 0, 0, 0, 455, 456, 457, 453, 454, 458, 0, 0, 0, 0, 0, 0, 0, 350, 351, 353, 0, 0, 418, 421, 419, 420, 423, 422, 424, 0, 0, 0, 0, 431, 432, 429, 433, 430, 434, 0, 0, 0, 0, 0, 0, 0, 356, 0, 358, 0, 390, 392, 393, 391, 395, 394, 396, 0, 0, 0, 0, 403, 405, 401, 402, 404, 406, 0, 0, 0, 0, 0, 0, 0, 361, 363, 362, 364, 367, 365, 366, 0, 0, 0, 0, 375, 376, 372, 373, 374, 377, 0, 0, 0, 0, 0, 0, 0, 467, 466, 468, 0, 0, 495, 496, 498, 501, 497, 499, 500, 0, 0, 0, 0, 508, 509, 506, 507, 510, 511, 0, 0, 0, 0, 0, 0, 0, 471, 472, 475, 473, 476, 477, 474, 0, 0, 0, 0, 484, 485, 482, 483, 486, 487, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 574, 575, 572, 573, 576, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+def sig_l4 : List ℕ := [2, 3, 0, 1, 4, 5, 6, 7]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+noncomputable def seqL0_6 : { _u : Unit // symOk pbit_l4 sig_l4 160 160 = true } := ⟨seqL0_5.1, by decide +kernel⟩
+lemma loc_4_ok : symOk pbit_l4 sig_l4 160 160 = true := seqL0_6.2
+def pbit_l5 : List ℕ := [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 98, 0, 103, 105, 0, 107, 100, 106, 104, 102, 109, 108, 110, 0, 0, 0, 0, 0, 0, 0, 140, 141, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 63, 64, 0, 67, 59, 60, 66, 65, 62, 69, 68, 70, 0, 73, 72, 0, 0, 0, 0, 116, 117, 0, 144, 143, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 18, 0, 24, 0, 27, 20, 26, 21, 25, 23, 29, 28, 30, 0, 0, 0, 0, 0, 78, 79, 0, 0, 124, 126, 0, 128, 120, 127, 121, 125, 123, 130, 129, 131, 0, 0, 0, 147, 146, 0, 0, 0, 38, 39, 0, 82, 81, 0, 136, 135, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 257, 0, 262, 0, 265, 259, 264, 263, 261, 267, 268, 266, 269, 0, 0, 0, 0, 301, 302, 0, 305, 298, 304, 303, 300, 307, 308, 306, 309, 0, 311, 0, 0, 320, 322, 0, 324, 317, 323, 321, 319, 326, 327, 325, 328, 0, 0, 0, 334, 0, 0, 278, 0, 281, 274, 275, 280, 279, 277, 283, 284, 282, 285, 0, 287, 0, 330, 0, 0, 0, 292, 0, 313, 314, 0, 332, 0, 294, 295, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 163, 0, 168, 0, 171, 165, 170, 169, 167, 174, 172, 173, 175, 0, 0, 0, 0, 217, 218, 0, 221, 214, 220, 219, 216, 224, 222, 223, 225, 0, 227, 0, 0, 0, 0, 233, 0, 240, 241, 0, 0, 184, 0, 187, 180, 181, 186, 185, 183, 190, 188, 189, 191, 0, 193, 0, 235, 236, 0, 0, 200, 0, 203, 196, 202, 197, 201, 199, 206, 204, 205, 207, 0, 229, 0, 238, 0, 211, 0, 0, 0, 338, 0, 345, 0, 347, 348, 0, 340, 0, 342, 343, 0, 0, 0, 0, 0, 0, 0, 357, 356, 359, 358, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 467, 469, 468, 0, 0, 0, 479, 481, 0, 475, 476, 0, 472, 477, 480, 0, 489, 491, 492, 493, 490, 0, 483, 486, 487, 484, 485, 0, 520, 521, 522, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 553, 0, 556, 0, 551, 557, 0, 549, 554, 558, 0, 566, 568, 569, 570, 567, 0, 560, 563, 564, 561, 562, 0, 0, 386, 388, 387, 0, 0, 398, 0, 0, 395, 396, 399, 0, 392, 400, 393, 0, 408, 411, 412, 409, 410, 0, 402, 406, 403, 404, 405, 0, 0, 529, 0, 527, 0, 531, 534, 0, 525, 532, 533, 0, 542, 544, 545, 543, 546, 0, 536, 539, 537, 540, 538, 0, 0, 414, 415, 416, 0, 0, 503, 0, 498, 0, 496, 0, 500, 504, 505, 501, 0, 513, 515, 517, 514, 516, 0, 507, 510, 508, 509, 511, 0, 0, 450, 0, 447, 0, 443, 451, 0, 445, 448, 452, 0, 460, 463, 464, 461, 462, 0, 454, 458, 455, 456, 457, 0, 0, 603, 605, 606, 604, 0, 0, 613, 0, 611, 0, 609, 614, 0, 621, 626, 628, 622, 0, 624, 627, 629, 625, 0, 616, 619, 617, 618, 630, 0, 0, 573, 576, 574, 575, 0, 0, 583, 0, 581, 0, 579, 584, 0, 596, 598, 599, 597, 0, 586, 589, 0, 591, 594, 587, 592, 588, 593, 600, 0, 0, 637, 0, 635, 0, 633, 638, 0, 645, 647, 648, 646, 0, 640, 643, 641, 642, 0, 650, 653, 654, 651, 652, 0]
+def sig_l5 : List ℕ := [0, 1, 4, 5, 2, 3, 7, 6]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+noncomputable def seqL0_7 : { _u : Unit // symOk pbit_l5 sig_l5 1 1 = true } := ⟨seqL0_6.1, by decide +kernel⟩
+lemma loc_5_ok : symOk pbit_l5 sig_l5 1 1 = true := seqL0_7.2
+def pbit_l6 : List ℕ := [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 98, 0, 100, 105, 0, 106, 103, 107, 102, 104, 109, 108, 110, 0, 0, 0, 0, 0, 0, 0, 116, 117, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 59, 60, 0, 66, 63, 64, 67, 62, 65, 69, 68, 70, 0, 72, 73, 0, 0, 0, 0, 140, 141, 0, 143, 144, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 18, 0, 20, 0, 26, 24, 27, 21, 23, 25, 29, 28, 30, 0, 0, 0, 0, 0, 38, 39, 0, 0, 120, 126, 0, 127, 124, 128, 121, 123, 125, 130, 129, 131, 0, 0, 0, 136, 135, 0, 0, 0, 78, 79, 0, 81, 82, 0, 147, 146, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 257, 0, 259, 0, 264, 262, 265, 261, 263, 267, 268, 266, 269, 0, 0, 0, 0, 274, 275, 0, 280, 278, 281, 277, 279, 283, 284, 282, 285, 0, 287, 0, 0, 317, 322, 0, 323, 320, 324, 319, 321, 326, 327, 325, 328, 0, 0, 0, 330, 0, 0, 298, 0, 304, 301, 302, 305, 300, 303, 307, 308, 306, 309, 0, 311, 0, 334, 0, 0, 0, 292, 0, 294, 295, 0, 332, 0, 313, 314, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 163, 0, 165, 0, 170, 168, 171, 167, 169, 174, 172, 173, 175, 0, 0, 0, 0, 180, 181, 0, 186, 184, 187, 183, 185, 190, 188, 189, 191, 0, 193, 0, 0, 0, 0, 233, 0, 235, 236, 0, 0, 214, 0, 220, 217, 218, 221, 216, 219, 224, 222, 223, 225, 0, 227, 0, 240, 241, 0, 0, 196, 0, 202, 200, 203, 197, 199, 201, 206, 204, 205, 207, 0, 211, 0, 238, 0, 229, 0, 0, 0, 338, 0, 340, 0, 347, 348, 0, 345, 0, 342, 343, 0, 0, 0, 0, 0, 0, 0, 357, 356, 359, 358, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 386, 388, 387, 0, 0, 0, 398, 399, 0, 395, 396, 0, 392, 393, 400, 0, 408, 409, 410, 412, 411, 0, 402, 403, 404, 406, 405, 0, 520, 521, 522, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 529, 0, 531, 0, 527, 534, 0, 525, 532, 533, 0, 542, 543, 545, 546, 544, 0, 536, 537, 540, 539, 538, 0, 0, 467, 469, 468, 0, 0, 479, 0, 0, 475, 476, 481, 0, 472, 480, 477, 0, 489, 490, 493, 491, 492, 0, 483, 484, 486, 487, 485, 0, 0, 553, 0, 551, 0, 556, 557, 0, 549, 554, 558, 0, 566, 567, 569, 568, 570, 0, 560, 561, 563, 564, 562, 0, 0, 414, 415, 416, 0, 0, 450, 0, 447, 0, 443, 0, 445, 451, 452, 448, 0, 460, 461, 464, 463, 462, 0, 454, 455, 458, 456, 457, 0, 0, 503, 0, 498, 0, 496, 504, 0, 500, 501, 505, 0, 513, 514, 517, 515, 516, 0, 507, 508, 510, 509, 511, 0, 0, 603, 604, 606, 605, 0, 0, 613, 0, 611, 0, 609, 614, 0, 621, 622, 628, 626, 0, 624, 625, 629, 627, 0, 616, 617, 619, 618, 630, 0, 0, 573, 574, 576, 575, 0, 0, 583, 0, 581, 0, 579, 584, 0, 596, 597, 599, 598, 0, 586, 587, 0, 591, 592, 589, 594, 588, 593, 600, 0, 0, 637, 0, 635, 0, 633, 638, 0, 645, 646, 648, 647, 0, 640, 641, 643, 642, 0, 650, 651, 654, 653, 652, 0]
+def sig_l6 : List ℕ := [0, 1, 2, 5, 4, 3, 7, 6]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+noncomputable def seqL0_8 : { _u : Unit // symOk pbit_l6 sig_l6 1 1 = true } := ⟨seqL0_7.1, by decide +kernel⟩
+lemma loc_6_ok : symOk pbit_l6 sig_l6 1 1 = true := seqL0_8.2
 def rt3_0_r0 : List (ℕ × ℕ) := [(7, 7), (11, 7), (13, 6), (14, 7), (21, 7), (22, 6), (28, 6), (35, 7), (37, 6), (38, 7), (41, 6), (42, 8), (44, 6), (52, 6), (67, 7), (69, 7), (70, 7), (73, 8), (74, 8), (76, 7), (84, 7), (97, 7), (98, 7), (100, 7), (104, 8), (131, 7), (133, 7), (134, 6), (137, 7), (138, 8), (140, 6), (148, 6), (161, 8), (162, 8), (164, 8), (168, 8), (193, 6), (194, 7), (196, 7), (200, 7), (224, 6)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_2 : { _u : Unit // rt3_0_r0.all (fun e => ok0 (pr [] e.1) e) = true } := ⟨seqL0_1.1, by decide +kernel⟩
-lemma r3_0_r0_ok : rt3_0_r0.all (fun e => ok0 (pr [] e.1) e) = true := seqL0_2.2
+noncomputable def seqL0_9 : { _u : Unit // rt3_0_r0.all (fun e => ok0 (pr [] e.1) e) = true } := ⟨seqL0_8.1, by decide +kernel⟩
+lemma r3_0_r0_ok : rt3_0_r0.all (fun e => ok0 (pr [] e.1) e) = true := seqL0_9.2
 lemma i3_0_r0 : ∀ e ∈ rt3_0_r0, ImpB [] e.1 e.2 0 := okAll0 (T := []) r3_0_r0_ok (by simp)
 def rt3_0_reps : List (ℕ × ℕ) := rt3_0_r0
 lemma i3_0_reps : ∀ e ∈ rt3_0_reps, ImpB [] e.1 e.2 0 := i3_0_r0
@@ -4582,192 +5168,234 @@ def l3Sp_0 : List (ℕ × ℕ × ℕ × ℕ) := [(7, 7, 1, 7), (11, 7, 1, 7), (1
 def rt3_1_r0 : List (ℕ × ℕ) := [(7, 8), (11, 8), (13, 7), (14, 8), (21, 8), (22, 7), (28, 7), (35, 8), (37, 7), (38, 8), (41, 7), (42, 9), (44, 7), (52, 7), (67, 8), (69, 8), (70, 8), (73, 9), (74, 9), (76, 8), (84, 8), (97, 8), (98, 8), (100, 8), (104, 9), (131, 8), (133, 8), (134, 7), (137, 8), (138, 9), (140, 7), (148, 7), (161, 9), (162, 9), (164, 9), (168, 9), (193, 7), (194, 8), (196, 8), (200, 8), (224, 7)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_3 : { _u : Unit // l3Sp_0.all (fun s => ok1 [] s.1 s.2.1 s.2.2.1 s.2.2.2) = true } := ⟨seqL0_2.1, by decide +kernel⟩
-lemma r3_1_r0_ok : l3Sp_0.all (fun s => ok1 [] s.1 s.2.1 s.2.2.1 s.2.2.2) = true := seqL0_3.2
+noncomputable def seqL0_10 : { _u : Unit // l3Sp_0.all (fun s => ok1 [] s.1 s.2.1 s.2.2.1 s.2.2.2) = true } := ⟨seqL0_9.1, by decide +kernel⟩
+lemma r3_1_r0_ok : l3Sp_0.all (fun s => ok1 [] s.1 s.2.1 s.2.2.1 s.2.2.2) = true := seqL0_10.2
 lemma i3_1_r0 : ∀ e ∈ rt3_1_r0, ImpB [] e.1 e.2 1 :=
   okAll1_of (Q := []) (S := l3Sp_0) (R0 := rt3_0_reps) (R1 := rt3_1_r0) (by simp) i3_0_reps
     (by simpa [pr] using r3_1_r0_ok) rfl (by decide +kernel)
 def rt3_1_reps : List (ℕ × ℕ) := rt3_1_r0
 lemma i3_1_reps : ∀ e ∈ rt3_1_reps, ImpB [] e.1 e.2 1 := i3_1_r0
+def rt3_0_base : List (ℕ × ℕ) := rt3_0_reps
+lemma i3_0_base : ∀ e ∈ rt3_0_base, ImpB [] e.1 e.2 0 := i3_0_reps
+def rt3_1_base : List (ℕ × ℕ) := rt3_1_reps
+lemma i3_1_base : ∀ e ∈ rt3_1_base, ImpB [] e.1 e.2 1 := i3_1_reps
 def sym3_0_a0 : List (ℕ × ℕ × ℕ) := [(19, 7, 7), (25, 13, 6), (26, 14, 7), (49, 37, 6), (50, 38, 7), (56, 44, 6), (81, 69, 7), (82, 70, 7), (88, 76, 7), (112, 100, 7), (145, 133, 7), (146, 134, 6), (152, 140, 6), (176, 164, 8), (208, 196, 7)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_4 : { _u : Unit // sym3_0_a0.all (fun s => Nat.beq (phiFull pbit_a0 (mz s.1)) (mz s.2.1)) = true } := ⟨seqL0_3.1, by decide +kernel⟩
-lemma sym3_0_a0_mz : sym3_0_a0.all (fun s => Nat.beq (phiFull pbit_a0 (mz s.1)) (mz s.2.1)) = true := seqL0_4.2
+noncomputable def seqL0_11 : { _u : Unit // sym3_0_a0.all (fun s => Nat.beq (phiFull pbit_a0 (mz s.1)) (mz s.2.1)) = true } := ⟨seqL0_10.1, by decide +kernel⟩
+lemma sym3_0_a0_mz : sym3_0_a0.all (fun s => Nat.beq (phiFull pbit_a0 (mz s.1)) (mz s.2.1)) = true := seqL0_11.2
 def rt3_0_s0 : List (ℕ × ℕ) := sym3_0_a0.map (fun s => (s.1, s.2.2))
-lemma i3_0_s0 : ∀ e ∈ rt3_0_s0, ImpB [] e.1 e.2 0 :=
-  symList_impB aut_0_ok i3_0_reps sym3_0_a0_mz (by decide +kernel)
+lemma i3_0_s0 : ∀ e ∈ rt3_0_s0, ImpB [] e.1 e.2 0 := symList_impB aut_0_ok i3_0_base sym3_0_a0_mz (by decide +kernel)
 def sym3_1_a0 : List (ℕ × ℕ × ℕ) := [(19, 7, 8), (25, 13, 7), (26, 14, 8), (49, 37, 7), (50, 38, 8), (56, 44, 7), (81, 69, 8), (82, 70, 8), (88, 76, 8), (112, 100, 8), (145, 133, 8), (146, 134, 7), (152, 140, 7), (176, 164, 9), (208, 196, 8)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_5 : { _u : Unit // sym3_1_a0.all (fun s => Nat.beq (phiFull pbit_a0 (mz s.1)) (mz s.2.1)) = true } := ⟨seqL0_4.1, by decide +kernel⟩
-lemma sym3_1_a0_mz : sym3_1_a0.all (fun s => Nat.beq (phiFull pbit_a0 (mz s.1)) (mz s.2.1)) = true := seqL0_5.2
+noncomputable def seqL0_12 : { _u : Unit // sym3_1_a0.all (fun s => Nat.beq (phiFull pbit_a0 (mz s.1)) (mz s.2.1)) = true } := ⟨seqL0_11.1, by decide +kernel⟩
+lemma sym3_1_a0_mz : sym3_1_a0.all (fun s => Nat.beq (phiFull pbit_a0 (mz s.1)) (mz s.2.1)) = true := seqL0_12.2
 def rt3_1_s0 : List (ℕ × ℕ) := sym3_1_a0.map (fun s => (s.1, s.2.2))
-lemma i3_1_s0 : ∀ e ∈ rt3_1_s0, ImpB [] e.1 e.2 1 :=
-  symList_impB aut_0_ok i3_1_reps sym3_1_a0_mz (by decide +kernel)
-def rt3_0 : List (ℕ × ℕ) := rt3_0_reps ++ rt3_0_s0
-lemma i3_0 : ∀ e ∈ rt3_0, ImpB [] e.1 e.2 0 := apB0 (i3_0_reps) i3_0_s0
-def rt3_1 : List (ℕ × ℕ) := rt3_1_reps ++ rt3_1_s0
-lemma i3_1 : ∀ e ∈ rt3_1, ImpB [] e.1 e.2 1 := apB1 (i3_1_reps) i3_1_s0
-def rt2_0_l0 : List (ℕ × ℕ) := [(3, 10), (5, 10), (6, 10), (9, 9), (10, 10), (12, 9), (20, 9), (33, 9), (34, 10), (36, 9), (40, 9), (65, 10), (66, 10), (68, 10), (72, 10)]
+lemma i3_1_s0 : ∀ e ∈ rt3_1_s0, ImpB [] e.1 e.2 1 := symList_impB aut_0_ok i3_1_base sym3_1_a0_mz (by decide +kernel)
+def rt3_0 : List (ℕ × ℕ) := rt3_0_base ++ rt3_0_s0
+lemma i3_0 : ∀ e ∈ rt3_0, ImpB [] e.1 e.2 0 := apB0 (i3_0_base) i3_0_s0
+def rt3_1 : List (ℕ × ℕ) := rt3_1_base ++ rt3_1_s0
+lemma i3_1 : ∀ e ∈ rt3_1, ImpB [] e.1 e.2 1 := apB1 (i3_1_base) i3_1_s0
+def rt2_0_l0 : List (ℕ × ℕ) := [(3, 10), (5, 10), (6, 10), (9, 9), (33, 9), (36, 9), (132, 9), (10, 10), (12, 9), (20, 9), (34, 10), (40, 9), (65, 10), (129, 10), (66, 10), (68, 10), (72, 10)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_6 : { _u : Unit // rt2_0_l0.all (fun e => ok0 (pr rt3_0 e.1) e) = true } := ⟨seqL0_5.1, by decide +kernel⟩
-lemma r2_0_l0_ok : rt2_0_l0.all (fun e => ok0 (pr rt3_0 e.1) e) = true := seqL0_6.2
+noncomputable def seqL0_13 : { _u : Unit // rt2_0_l0.all (fun e => ok0 (pr rt3_0 e.1) e) = true } := ⟨seqL0_12.1, by decide +kernel⟩
+lemma r2_0_l0_ok : rt2_0_l0.all (fun e => ok0 (pr rt3_0 e.1) e) = true := seqL0_13.2
 lemma i2_0_l0 : ∀ e ∈ rt2_0_l0, ImpB [] e.1 e.2 0 := okAll0 r2_0_l0_ok i3_0
-def rt2_0_l1 : List (ℕ × ℕ) := [(96, 10), (129, 10), (130, 9), (132, 9), (136, 9)]
+def rt2_0_l1 : List (ℕ × ℕ) := [(96, 10), (130, 9), (136, 9), (192, 10)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_7 : { _u : Unit // rt2_0_l1.all (fun e => ok0 (pr rt3_0 e.1) e) = true } := ⟨seqL0_6.1, by decide +kernel⟩
-lemma r2_0_l1_ok : rt2_0_l1.all (fun e => ok0 (pr rt3_0 e.1) e) = true := seqL0_7.2
+noncomputable def seqL0_14 : { _u : Unit // rt2_0_l1.all (fun e => ok0 (pr rt3_0 e.1) e) = true } := ⟨seqL0_13.1, by decide +kernel⟩
+lemma r2_0_l1_ok : rt2_0_l1.all (fun e => ok0 (pr rt3_0 e.1) e) = true := seqL0_14.2
 lemma i2_0_l1 : ∀ e ∈ rt2_0_l1, ImpB [] e.1 e.2 0 := okAll0 r2_0_l1_ok i3_0
-def rt2_0_l2 : List (ℕ × ℕ) := [(160, 11), (192, 10)]
+def Q2_0_160 : List (ℕ × ℕ) := [(161, 8), (162, 8), (164, 8), (176, 8), (168, 8), (224, 6)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_8 : { _u : Unit // rt2_0_l2.all (fun e => ok0 (pr rt3_0 e.1) e) = true } := ⟨seqL0_7.1, by decide +kernel⟩
-lemma r2_0_l2_ok : rt2_0_l2.all (fun e => ok0 (pr rt3_0 e.1) e) = true := seqL0_8.2
-lemma i2_0_l2 : ∀ e ∈ rt2_0_l2, ImpB [] e.1 e.2 0 := okAll0 r2_0_l2_ok i3_0
-def rt2_0_reps : List (ℕ × ℕ) := rt2_0_l0 ++ rt2_0_l1 ++ rt2_0_l2
-lemma i2_0_reps : ∀ e ∈ rt2_0_reps, ImpB [] e.1 e.2 0 := apB0 (apB0 (i2_0_l0) i2_0_l1) i2_0_l2
-def l2Sp_0 : List (ℕ × ℕ × ℕ × ℕ) := [(3, 10, 8, 3), (5, 10, 8, 3), (6, 10, 8, 3), (9, 9, 9, 1), (10, 10, 9, 2), (12, 9, 8, 2), (20, 9, 8, 2), (33, 9, 9, 1), (34, 10, 9, 2), (36, 9, 9, 1), (40, 9, 9, 1), (65, 10, 9, 2)]
-def rt2_1_l0 : List (ℕ × ℕ) := [(3, 11), (5, 11), (6, 11), (9, 10), (10, 11), (12, 10), (20, 10), (33, 10), (34, 11), (36, 10), (40, 10), (65, 11)]
+noncomputable def seqL0_15 : { _u : Unit // pOk 160 Q2_0_160 = true } := ⟨seqL0_14.1, by decide +kernel⟩
+lemma p2_0_160_ok : pOk 160 Q2_0_160 = true := seqL0_15.2
+lemma Q2_0_160_ok : ∀ e ∈ Q2_0_160, ImpB [] e.1 e.2 0 := sub_impB i3_0 (by decide +kernel)
+def r2_0_160_A : List (List ℕ × List ℕ) := [(pbit_l0, sig_l0), (pbit_l1, sig_l1), (pbit_l2, sig_l2), (pbit_l3, sig_l3), (pbit_l4, sig_l4)]
+lemma r2_0_160_hA : ∀ g ∈ r2_0_160_A, symOk g.1 g.2 160 160 = true := by
+  intro g hg; simp only [r2_0_160_A, List.mem_cons, List.not_mem_nil, or_false] at hg
+  rcases hg with rfl | rfl | rfl | rfl | rfl
+  · exact loc_0_ok
+  · exact loc_1_ok
+  · exact loc_2_ok
+  · exact loc_3_ok
+  · exact loc_4_ok
+def r2_0_160_ps_0 : List (ℕ × ℕ) := [(0, 6), (0, 2), (1, 6), (1, 3), (0, 1)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_9 : { _u : Unit // l2Sp_0.all (fun s => ok1 (pr rt3_1 s.1) s.1 s.2.1 s.2.2.1 s.2.2.2) = true } := ⟨seqL0_8.1, by decide +kernel⟩
-lemma r2_1_l0_ok : l2Sp_0.all (fun s => ok1 (pr rt3_1 s.1) s.1 s.2.1 s.2.2.1 s.2.2.2) = true := seqL0_9.2
+noncomputable def seqL0_16 : { _u : Unit // chkP Q2_0_160 160 10 0 r2_0_160_ps_0 1 = false } := ⟨seqL0_15.1, by decide +kernel⟩
+lemma r2_0_160_c_0 : chkP Q2_0_160 160 10 0 r2_0_160_ps_0 1 = false := seqL0_16.2
+def r2_0_160_M : List (List (ℕ × ℕ) × ℕ) := [(r2_0_160_ps_0, 1)]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+noncomputable def seqL0_17 : { _u : Unit // mFullSym 160 r2_0_160_A r2_0_160_M = true } := ⟨seqL0_16.1, by decide +kernel⟩
+lemma r2_0_160_full : mFullSym 160 r2_0_160_A r2_0_160_M = true := seqL0_17.2
+lemma r2_0_160_hchk : ∀ p ∈ r2_0_160_M, chkP Q2_0_160 160 10 0 p.1 p.2 = false := by
+  intro p hp; simp only [r2_0_160_M, List.mem_cons, List.not_mem_nil, or_false] at hp
+  rcases hp with rfl
+  · exact r2_0_160_c_0
+lemma i2_0_h160_pt : ImpB [] 160 11 0 :=
+  imp0_of_sym p2_0_160_ok (by intro e he; have h := List.all_eq_true.1 (by decide +kernel : Q2_0_160.all (fun x => Nat.ble (11 - 1 - x.2) 15) = true) e he; exact Nat.le_of_ble_eq_true h) Q2_0_160_ok r2_0_160_hA r2_0_160_full r2_0_160_hchk
+def rt2_0_h160 : List (ℕ × ℕ) := [(160, 11)]
+lemma i2_0_h160 : ∀ e ∈ rt2_0_h160, ImpB [] e.1 e.2 0 := by intro e he; simp only [rt2_0_h160, List.mem_singleton] at he; subst he; exact i2_0_h160_pt
+def rt2_0_reps : List (ℕ × ℕ) := rt2_0_l0 ++ rt2_0_l1 ++ rt2_0_h160
+lemma i2_0_reps : ∀ e ∈ rt2_0_reps, ImpB [] e.1 e.2 0 := apB0 (apB0 (i2_0_l0) i2_0_l1) i2_0_h160
+def l2Sp_0 : List (ℕ × ℕ × ℕ × ℕ) := [(3, 10, 8, 3), (5, 10, 8, 3), (6, 10, 8, 3), (9, 9, 9, 1), (33, 9, 9, 1), (36, 9, 9, 1), (132, 9, 9, 1), (10, 10, 9, 2), (12, 9, 8, 2), (20, 9, 8, 2), (34, 10, 9, 2), (40, 9, 9, 1), (65, 10, 9, 2), (129, 10, 9, 2)]
+def rt2_1_l0 : List (ℕ × ℕ) := [(3, 11), (5, 11), (6, 11), (9, 10), (33, 10), (36, 10), (132, 10), (10, 11), (12, 10), (20, 10), (34, 11), (40, 10), (65, 11), (129, 11)]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+noncomputable def seqL0_18 : { _u : Unit // l2Sp_0.all (fun s => ok1 (pr rt3_1 s.1) s.1 s.2.1 s.2.2.1 s.2.2.2) = true } := ⟨seqL0_17.1, by decide +kernel⟩
+lemma r2_1_l0_ok : l2Sp_0.all (fun s => ok1 (pr rt3_1 s.1) s.1 s.2.1 s.2.2.1 s.2.2.2) = true := seqL0_18.2
 lemma i2_1_l0 : ∀ e ∈ rt2_1_l0, ImpB [] e.1 e.2 1 := okAll1_of i3_1 i2_0_reps r2_1_l0_ok rfl (by decide +kernel)
 def l2Sp_1 : List (ℕ × ℕ × ℕ × ℕ) := [(66, 10, 9, 2), (68, 10, 8, 3), (72, 10, 9, 2)]
 def rt2_1_l1 : List (ℕ × ℕ) := [(66, 11), (68, 11), (72, 11)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_10 : { _u : Unit // l2Sp_1.all (fun s => ok1 (pr rt3_1 s.1) s.1 s.2.1 s.2.2.1 s.2.2.2) = true } := ⟨seqL0_9.1, by decide +kernel⟩
-lemma r2_1_l1_ok : l2Sp_1.all (fun s => ok1 (pr rt3_1 s.1) s.1 s.2.1 s.2.2.1 s.2.2.2) = true := seqL0_10.2
+noncomputable def seqL0_19 : { _u : Unit // l2Sp_1.all (fun s => ok1 (pr rt3_1 s.1) s.1 s.2.1 s.2.2.1 s.2.2.2) = true } := ⟨seqL0_18.1, by decide +kernel⟩
+lemma r2_1_l1_ok : l2Sp_1.all (fun s => ok1 (pr rt3_1 s.1) s.1 s.2.1 s.2.2.1 s.2.2.2) = true := seqL0_19.2
 lemma i2_1_l1 : ∀ e ∈ rt2_1_l1, ImpB [] e.1 e.2 1 := okAll1_of i3_1 i2_0_reps r2_1_l1_ok rfl (by decide +kernel)
-def l2Sp_2 : List (ℕ × ℕ × ℕ × ℕ) := [(96, 10, 9, 2), (129, 10, 9, 2), (130, 9, 9, 1), (132, 9, 9, 1), (136, 9, 9, 1), (192, 10, 8, 3)]
-def rt2_1_l2 : List (ℕ × ℕ) := [(96, 11), (129, 11), (130, 10), (132, 10), (136, 10), (192, 11)]
+def l2Sp_2 : List (ℕ × ℕ × ℕ × ℕ) := [(96, 10, 9, 2), (130, 9, 9, 1), (136, 9, 9, 1), (192, 10, 8, 3)]
+def rt2_1_l2 : List (ℕ × ℕ) := [(96, 11), (130, 10), (136, 10), (192, 11)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_11 : { _u : Unit // l2Sp_2.all (fun s => ok1 (pr rt3_1 s.1) s.1 s.2.1 s.2.2.1 s.2.2.2) = true } := ⟨seqL0_10.1, by decide +kernel⟩
-lemma r2_1_l2_ok : l2Sp_2.all (fun s => ok1 (pr rt3_1 s.1) s.1 s.2.1 s.2.2.1 s.2.2.2) = true := seqL0_11.2
+noncomputable def seqL0_20 : { _u : Unit // l2Sp_2.all (fun s => ok1 (pr rt3_1 s.1) s.1 s.2.1 s.2.2.1 s.2.2.2) = true } := ⟨seqL0_19.1, by decide +kernel⟩
+lemma r2_1_l2_ok : l2Sp_2.all (fun s => ok1 (pr rt3_1 s.1) s.1 s.2.1 s.2.2.1 s.2.2.2) = true := seqL0_20.2
 lemma i2_1_l2 : ∀ e ∈ rt2_1_l2, ImpB [] e.1 e.2 1 := okAll1_of i3_1 i2_0_reps r2_1_l2_ok rfl (by decide +kernel)
 lemma i2_0_for_160 : ImpB [] 160 11 0 := i2_0_reps (160, 11) (by decide)
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_12 : { _u : Unit // pOk 160 (pr rt3_1 160) = true } := ⟨seqL0_11.1, by decide +kernel⟩
-lemma p2_1_160_base_ok : pOk 160 (pr rt3_1 160) = true := seqL0_12.2
-lemma i2_1_160_base : ImpB [] 160 9 1 :=
-  imp1_of_sub p2_1_160_base_ok (fun x hx => i3_1 x (List.mem_of_mem_filter hx)) (by decide +kernel)
+noncomputable def seqL0_21 : { _u : Unit // pOk 160 (pr rt3_1 160) = true } := ⟨seqL0_20.1, by decide +kernel⟩
+lemma p2_1_160_base_ok : pOk 160 (pr rt3_1 160) = true := seqL0_21.2
+lemma i2_1_160_base : ImpB [] 160 9 1 := imp1_of_sub p2_1_160_base_ok (fun x hx => i3_1 x (List.mem_of_mem_filter hx)) (by decide +kernel)
 def Q2_1_160_10 : List (ℕ × ℕ) := [(161, 9), (162, 9), (164, 9), (176, 9), (168, 9), (224, 7)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_13 : { _u : Unit // pOk 160 Q2_1_160_10 = true } := ⟨seqL0_12.1, by decide +kernel⟩
-lemma p2_1_160_10_ok : pOk 160 Q2_1_160_10 = true := seqL0_13.2
+noncomputable def seqL0_22 : { _u : Unit // pOk 160 Q2_1_160_10 = true } := ⟨seqL0_21.1, by decide +kernel⟩
+lemma p2_1_160_10_ok : pOk 160 Q2_1_160_10 = true := seqL0_22.2
 lemma Q2_1_160_10_ok : ∀ e ∈ Q2_1_160_10, ImpB [] e.1 e.2 1 := sub_impB i3_1 (by decide +kernel)
-def r2_1_160_10_H_0 : Nat := 0x7fffffff
+def r2_1_160_10_A : List (List ℕ × List ℕ) := [(pbit_l0, sig_l0), (pbit_l1, sig_l1), (pbit_l2, sig_l2), (pbit_l3, sig_l3), (pbit_l4, sig_l4)]
+lemma r2_1_160_10_hA : ∀ g ∈ r2_1_160_10_A, symOk g.1 g.2 160 160 = true := by
+  intro g hg; simp only [r2_1_160_10_A, List.mem_cons, List.not_mem_nil, or_false] at hg
+  rcases hg with rfl | rfl | rfl | rfl | rfl
+  · exact loc_0_ok
+  · exact loc_1_ok
+  · exact loc_2_ok
+  · exact loc_3_ok
+  · exact loc_4_ok
+def r2_1_160_10_ps_0 : List (ℕ × ℕ) := [(0, 1), (0, 2), (0, 6), (1, 3), (1, 6)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_14 : { _u : Unit // chk [] Q2_1_160_10 160 9 1 r2_1_160_10_H_0 1 = false } := ⟨seqL0_13.1, by decide +kernel⟩
-lemma r2_1_160_10_c_0 : chk [] Q2_1_160_10 160 9 1 r2_1_160_10_H_0 1 = false := seqL0_14.2
-def r2_1_160_10_M : List (ℕ × ℕ) := [(r2_1_160_10_H_0, 1)]
+noncomputable def seqL0_23 : { _u : Unit // chkP Q2_1_160_10 160 9 1 r2_1_160_10_ps_0 1 = false } := ⟨seqL0_22.1, by decide +kernel⟩
+lemma r2_1_160_10_c_0 : chkP Q2_1_160_10 160 9 1 r2_1_160_10_ps_0 1 = false := seqL0_23.2
+def r2_1_160_10_M : List (List (ℕ × ℕ) × ℕ) := [(r2_1_160_10_ps_0, 1)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_15 : { _u : Unit // mFull r2_1_160_10_M = true } := ⟨seqL0_14.1, by decide +kernel⟩
-lemma r2_1_160_10_full : mFull r2_1_160_10_M = true := seqL0_15.2
-lemma r2_1_160_10_ex : ∃ M : List (ℕ × ℕ), mFull M = true ∧ ∀ p ∈ M, chk [] Q2_1_160_10 160 9 1 p.1 p.2 = false := by
-  refine ⟨r2_1_160_10_M, r2_1_160_10_full, fun p hp => ?_⟩
-  simp only [r2_1_160_10_M, List.mem_cons, List.not_mem_nil, or_false] at hp
+noncomputable def seqL0_24 : { _u : Unit // mFullSym 160 r2_1_160_10_A r2_1_160_10_M = true } := ⟨seqL0_23.1, by decide +kernel⟩
+lemma r2_1_160_10_full : mFullSym 160 r2_1_160_10_A r2_1_160_10_M = true := seqL0_24.2
+lemma r2_1_160_10_hchk : ∀ p ∈ r2_1_160_10_M, chkP Q2_1_160_10 160 9 1 p.1 p.2 = false := by
+  intro p hp; simp only [r2_1_160_10_M, List.mem_cons, List.not_mem_nil, or_false] at hp
   rcases hp with rfl
   · exact r2_1_160_10_c_0
 lemma i2_1_160_10 : ImpB [] 160 10 1 :=
-  imp1_stepPart (L := 9) p2_1_160_10_ok
+  imp1_stepPart_sym (L := 9) p2_1_160_10_ok
     (by intro e he; have h := List.all_eq_true.1 (by decide +kernel : Q2_1_160_10.all (fun x => Nat.ble (9 - x.2) 15) = true) e he; exact Nat.le_of_ble_eq_true h)
-    (impB_mono i2_0_for_160 (by omega)) i2_1_160_base Q2_1_160_10_ok r2_1_160_10_ex
+    (impB_mono i2_0_for_160 (by omega)) i2_1_160_base Q2_1_160_10_ok r2_1_160_10_hA r2_1_160_10_full r2_1_160_10_hchk
 def Q2_1_160_11 : List (ℕ × ℕ) := [(161, 9), (162, 9), (164, 9), (176, 9), (168, 9), (224, 7)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_16 : { _u : Unit // pOk 160 Q2_1_160_11 = true } := ⟨seqL0_15.1, by decide +kernel⟩
-lemma p2_1_160_11_ok : pOk 160 Q2_1_160_11 = true := seqL0_16.2
+noncomputable def seqL0_25 : { _u : Unit // pOk 160 Q2_1_160_11 = true } := ⟨seqL0_24.1, by decide +kernel⟩
+lemma p2_1_160_11_ok : pOk 160 Q2_1_160_11 = true := seqL0_25.2
 lemma Q2_1_160_11_ok : ∀ e ∈ Q2_1_160_11, ImpB [] e.1 e.2 1 := sub_impB i3_1 (by decide +kernel)
-def r2_1_160_11_H_0 : Nat := 0x7fffffff
+def r2_1_160_11_A : List (List ℕ × List ℕ) := [(pbit_l0, sig_l0), (pbit_l1, sig_l1), (pbit_l2, sig_l2), (pbit_l3, sig_l3), (pbit_l4, sig_l4)]
+lemma r2_1_160_11_hA : ∀ g ∈ r2_1_160_11_A, symOk g.1 g.2 160 160 = true := by
+  intro g hg; simp only [r2_1_160_11_A, List.mem_cons, List.not_mem_nil, or_false] at hg
+  rcases hg with rfl | rfl | rfl | rfl | rfl
+  · exact loc_0_ok
+  · exact loc_1_ok
+  · exact loc_2_ok
+  · exact loc_3_ok
+  · exact loc_4_ok
+def r2_1_160_11_ps_0 : List (ℕ × ℕ) := [(0, 1), (0, 2), (0, 6), (1, 3), (1, 6)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_17 : { _u : Unit // chk [] Q2_1_160_11 160 10 1 r2_1_160_11_H_0 1 = false } := ⟨seqL0_16.1, by decide +kernel⟩
-lemma r2_1_160_11_c_0 : chk [] Q2_1_160_11 160 10 1 r2_1_160_11_H_0 1 = false := seqL0_17.2
-def r2_1_160_11_M : List (ℕ × ℕ) := [(r2_1_160_11_H_0, 1)]
+noncomputable def seqL0_26 : { _u : Unit // chkP Q2_1_160_11 160 10 1 r2_1_160_11_ps_0 1 = false } := ⟨seqL0_25.1, by decide +kernel⟩
+lemma r2_1_160_11_c_0 : chkP Q2_1_160_11 160 10 1 r2_1_160_11_ps_0 1 = false := seqL0_26.2
+def r2_1_160_11_M : List (List (ℕ × ℕ) × ℕ) := [(r2_1_160_11_ps_0, 1)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_18 : { _u : Unit // mFull r2_1_160_11_M = true } := ⟨seqL0_17.1, by decide +kernel⟩
-lemma r2_1_160_11_full : mFull r2_1_160_11_M = true := seqL0_18.2
-lemma r2_1_160_11_ex : ∃ M : List (ℕ × ℕ), mFull M = true ∧ ∀ p ∈ M, chk [] Q2_1_160_11 160 10 1 p.1 p.2 = false := by
-  refine ⟨r2_1_160_11_M, r2_1_160_11_full, fun p hp => ?_⟩
-  simp only [r2_1_160_11_M, List.mem_cons, List.not_mem_nil, or_false] at hp
+noncomputable def seqL0_27 : { _u : Unit // mFullSym 160 r2_1_160_11_A r2_1_160_11_M = true } := ⟨seqL0_26.1, by decide +kernel⟩
+lemma r2_1_160_11_full : mFullSym 160 r2_1_160_11_A r2_1_160_11_M = true := seqL0_27.2
+lemma r2_1_160_11_hchk : ∀ p ∈ r2_1_160_11_M, chkP Q2_1_160_11 160 10 1 p.1 p.2 = false := by
+  intro p hp; simp only [r2_1_160_11_M, List.mem_cons, List.not_mem_nil, or_false] at hp
   rcases hp with rfl
   · exact r2_1_160_11_c_0
 lemma i2_1_160_11 : ImpB [] 160 11 1 :=
-  imp1_stepPart (L := 10) p2_1_160_11_ok
+  imp1_stepPart_sym (L := 10) p2_1_160_11_ok
     (by intro e he; have h := List.all_eq_true.1 (by decide +kernel : Q2_1_160_11.all (fun x => Nat.ble (10 - x.2) 15) = true) e he; exact Nat.le_of_ble_eq_true h)
-    (impB_mono i2_0_for_160 (by omega)) i2_1_160_10 Q2_1_160_11_ok r2_1_160_11_ex
+    (impB_mono i2_0_for_160 (by omega)) i2_1_160_10 Q2_1_160_11_ok r2_1_160_11_hA r2_1_160_11_full r2_1_160_11_hchk
 def Q2_1_160_12 : List (ℕ × ℕ) := [(161, 9), (162, 9), (164, 9), (176, 9), (168, 9), (224, 7)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_19 : { _u : Unit // pOk 160 Q2_1_160_12 = true } := ⟨seqL0_18.1, by decide +kernel⟩
-lemma p2_1_160_12_ok : pOk 160 Q2_1_160_12 = true := seqL0_19.2
+noncomputable def seqL0_28 : { _u : Unit // pOk 160 Q2_1_160_12 = true } := ⟨seqL0_27.1, by decide +kernel⟩
+lemma p2_1_160_12_ok : pOk 160 Q2_1_160_12 = true := seqL0_28.2
 lemma Q2_1_160_12_ok : ∀ e ∈ Q2_1_160_12, ImpB [] e.1 e.2 1 := sub_impB i3_1 (by decide +kernel)
-def r2_1_160_12_H_0 : Nat := 0x7fcfebfe
-def r2_1_160_12_H_1 : Nat := 0x201000
-def r2_1_160_12_H_2 : Nat := 0x100401
+def r2_1_160_12_A : List (List ℕ × List ℕ) := [(pbit_l0, sig_l0), (pbit_l1, sig_l1), (pbit_l2, sig_l2), (pbit_l3, sig_l3), (pbit_l4, sig_l4)]
+lemma r2_1_160_12_hA : ∀ g ∈ r2_1_160_12_A, symOk g.1 g.2 160 160 = true := by
+  intro g hg; simp only [r2_1_160_12_A, List.mem_cons, List.not_mem_nil, or_false] at hg
+  rcases hg with rfl | rfl | rfl | rfl | rfl
+  · exact loc_0_ok
+  · exact loc_1_ok
+  · exact loc_2_ok
+  · exact loc_3_ok
+  · exact loc_4_ok
+def r2_1_160_12_ps_0 : List (ℕ × ℕ) := [(0, 6), (0, 2), (1, 6), (0, 1), (1, 3)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_20 : { _u : Unit // chk [] Q2_1_160_12 160 11 1 r2_1_160_12_H_0 1 = false } := ⟨seqL0_19.1, by decide +kernel⟩
-lemma r2_1_160_12_c_0 : chk [] Q2_1_160_12 160 11 1 r2_1_160_12_H_0 1 = false := seqL0_20.2
+noncomputable def seqL0_29 : { _u : Unit // chkP Q2_1_160_12 160 11 1 r2_1_160_12_ps_0 1 = false } := ⟨seqL0_28.1, by decide +kernel⟩
+lemma r2_1_160_12_c_0 : chkP Q2_1_160_12 160 11 1 r2_1_160_12_ps_0 1 = false := seqL0_29.2
+def r2_1_160_12_M : List (List (ℕ × ℕ) × ℕ) := [(r2_1_160_12_ps_0, 1)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_21 : { _u : Unit // chk [] Q2_1_160_12 160 11 1 r2_1_160_12_H_1 0 = false } := ⟨seqL0_20.1, by decide +kernel⟩
-lemma r2_1_160_12_c_1 : chk [] Q2_1_160_12 160 11 1 r2_1_160_12_H_1 0 = false := seqL0_21.2
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-noncomputable def seqL0_22 : { _u : Unit // chk [] Q2_1_160_12 160 11 1 r2_1_160_12_H_2 0 = false } := ⟨seqL0_21.1, by decide +kernel⟩
-lemma r2_1_160_12_c_2 : chk [] Q2_1_160_12 160 11 1 r2_1_160_12_H_2 0 = false := seqL0_22.2
-def r2_1_160_12_M : List (ℕ × ℕ) := [(r2_1_160_12_H_0, 1), (r2_1_160_12_H_1, 0), (r2_1_160_12_H_2, 0)]
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-noncomputable def seqL0_23 : { _u : Unit // mFull r2_1_160_12_M = true } := ⟨seqL0_22.1, by decide +kernel⟩
-lemma r2_1_160_12_full : mFull r2_1_160_12_M = true := seqL0_23.2
-lemma r2_1_160_12_ex : ∃ M : List (ℕ × ℕ), mFull M = true ∧ ∀ p ∈ M, chk [] Q2_1_160_12 160 11 1 p.1 p.2 = false := by
-  refine ⟨r2_1_160_12_M, r2_1_160_12_full, fun p hp => ?_⟩
-  simp only [r2_1_160_12_M, List.mem_cons, List.not_mem_nil, or_false] at hp
-  rcases hp with rfl | rfl | rfl
+noncomputable def seqL0_30 : { _u : Unit // mFullSym 160 r2_1_160_12_A r2_1_160_12_M = true } := ⟨seqL0_29.1, by decide +kernel⟩
+lemma r2_1_160_12_full : mFullSym 160 r2_1_160_12_A r2_1_160_12_M = true := seqL0_30.2
+lemma r2_1_160_12_hchk : ∀ p ∈ r2_1_160_12_M, chkP Q2_1_160_12 160 11 1 p.1 p.2 = false := by
+  intro p hp; simp only [r2_1_160_12_M, List.mem_cons, List.not_mem_nil, or_false] at hp
+  rcases hp with rfl
   · exact r2_1_160_12_c_0
-  · exact r2_1_160_12_c_1
-  · exact r2_1_160_12_c_2
 lemma i2_1_160_12 : ImpB [] 160 12 1 :=
-  imp1_stepPart (L := 11) p2_1_160_12_ok
+  imp1_stepPart_sym (L := 11) p2_1_160_12_ok
     (by intro e he; have h := List.all_eq_true.1 (by decide +kernel : Q2_1_160_12.all (fun x => Nat.ble (11 - x.2) 15) = true) e he; exact Nat.le_of_ble_eq_true h)
-    (impB_mono i2_0_for_160 (by omega)) i2_1_160_11 Q2_1_160_12_ok r2_1_160_12_ex
+    (impB_mono i2_0_for_160 (by omega)) i2_1_160_11 Q2_1_160_12_ok r2_1_160_12_hA r2_1_160_12_full r2_1_160_12_hchk
 def rt2_1_h160 : List (ℕ × ℕ) := [(160, 12)]
 lemma i2_1_h160 : ∀ e ∈ rt2_1_h160, ImpB [] e.1 e.2 1 := by intro e he; simp only [rt2_1_h160, List.mem_singleton] at he; subst he; exact i2_1_160_12
 def rt2_1_reps : List (ℕ × ℕ) := rt2_1_l0 ++ rt2_1_l1 ++ rt2_1_l2 ++ rt2_1_h160
 lemma i2_1_reps : ∀ e ∈ rt2_1_reps, ImpB [] e.1 e.2 1 := apB1 (apB1 (apB1 (i2_1_l0) i2_1_l1) i2_1_l2) i2_1_h160
-def sym2_0_a0 : List (ℕ × ℕ × ℕ) := [(17, 5, 10), (18, 6, 10), (24, 12, 9), (48, 36, 9), (80, 68, 10), (144, 132, 9)]
+def rt2_0_base : List (ℕ × ℕ) := rt2_0_reps
+lemma i2_0_base : ∀ e ∈ rt2_0_base, ImpB [] e.1 e.2 0 := i2_0_reps
+def rt2_1_base : List (ℕ × ℕ) := rt2_1_reps
+lemma i2_1_base : ∀ e ∈ rt2_1_base, ImpB [] e.1 e.2 1 := i2_1_reps
+def sym2_0_a0 : List (ℕ × ℕ × ℕ) := [(17, 5, 10), (18, 6, 10), (48, 36, 9), (144, 132, 9), (24, 12, 9), (80, 68, 10)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_24 : { _u : Unit // sym2_0_a0.all (fun s => Nat.beq (phiFull pbit_a0 (mz s.1)) (mz s.2.1)) = true } := ⟨seqL0_23.1, by decide +kernel⟩
-lemma sym2_0_a0_mz : sym2_0_a0.all (fun s => Nat.beq (phiFull pbit_a0 (mz s.1)) (mz s.2.1)) = true := seqL0_24.2
+noncomputable def seqL0_31 : { _u : Unit // sym2_0_a0.all (fun s => Nat.beq (phiFull pbit_a0 (mz s.1)) (mz s.2.1)) = true } := ⟨seqL0_30.1, by decide +kernel⟩
+lemma sym2_0_a0_mz : sym2_0_a0.all (fun s => Nat.beq (phiFull pbit_a0 (mz s.1)) (mz s.2.1)) = true := seqL0_31.2
 def rt2_0_s0 : List (ℕ × ℕ) := sym2_0_a0.map (fun s => (s.1, s.2.2))
-lemma i2_0_s0 : ∀ e ∈ rt2_0_s0, ImpB [] e.1 e.2 0 :=
-  symList_impB aut_0_ok i2_0_reps sym2_0_a0_mz (by decide +kernel)
-def sym2_1_a0 : List (ℕ × ℕ × ℕ) := [(17, 5, 11), (18, 6, 11), (24, 12, 10), (48, 36, 10), (80, 68, 11), (144, 132, 10)]
+lemma i2_0_s0 : ∀ e ∈ rt2_0_s0, ImpB [] e.1 e.2 0 := symList_impB aut_0_ok i2_0_base sym2_0_a0_mz (by decide +kernel)
+def sym2_1_a0 : List (ℕ × ℕ × ℕ) := [(17, 5, 11), (18, 6, 11), (48, 36, 10), (144, 132, 10), (24, 12, 10), (80, 68, 11)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_25 : { _u : Unit // sym2_1_a0.all (fun s => Nat.beq (phiFull pbit_a0 (mz s.1)) (mz s.2.1)) = true } := ⟨seqL0_24.1, by decide +kernel⟩
-lemma sym2_1_a0_mz : sym2_1_a0.all (fun s => Nat.beq (phiFull pbit_a0 (mz s.1)) (mz s.2.1)) = true := seqL0_25.2
+noncomputable def seqL0_32 : { _u : Unit // sym2_1_a0.all (fun s => Nat.beq (phiFull pbit_a0 (mz s.1)) (mz s.2.1)) = true } := ⟨seqL0_31.1, by decide +kernel⟩
+lemma sym2_1_a0_mz : sym2_1_a0.all (fun s => Nat.beq (phiFull pbit_a0 (mz s.1)) (mz s.2.1)) = true := seqL0_32.2
 def rt2_1_s0 : List (ℕ × ℕ) := sym2_1_a0.map (fun s => (s.1, s.2.2))
-lemma i2_1_s0 : ∀ e ∈ rt2_1_s0, ImpB [] e.1 e.2 1 :=
-  symList_impB aut_0_ok i2_1_reps sym2_1_a0_mz (by decide +kernel)
-def rt2_0 : List (ℕ × ℕ) := rt2_0_reps ++ rt2_0_s0
-lemma i2_0 : ∀ e ∈ rt2_0, ImpB [] e.1 e.2 0 := apB0 (i2_0_reps) i2_0_s0
-def rt2_1 : List (ℕ × ℕ) := rt2_1_reps ++ rt2_1_s0
-lemma i2_1 : ∀ e ∈ rt2_1, ImpB [] e.1 e.2 1 := apB1 (i2_1_reps) i2_1_s0
+lemma i2_1_s0 : ∀ e ∈ rt2_1_s0, ImpB [] e.1 e.2 1 := symList_impB aut_0_ok i2_1_base sym2_1_a0_mz (by decide +kernel)
+def rt2_0 : List (ℕ × ℕ) := rt2_0_base ++ rt2_0_s0
+lemma i2_0 : ∀ e ∈ rt2_0, ImpB [] e.1 e.2 0 := apB0 (i2_0_base) i2_0_s0
+def rt2_1 : List (ℕ × ℕ) := rt2_1_base ++ rt2_1_s0
+lemma i2_1 : ∀ e ∈ rt2_1, ImpB [] e.1 e.2 1 := apB1 (i2_1_base) i2_1_s0
 def rt23_0 : List (ℕ × ℕ) := rt2_0 ++ rt3_0
 lemma i23_0 : ∀ e ∈ rt23_0, ImpB [] e.1 e.2 0 := apB0 i2_0 i3_0
 def rt23_1 : List (ℕ × ℕ) := rt2_1 ++ rt3_1
@@ -4775,309 +5403,381 @@ lemma i23_1 : ∀ e ∈ rt23_1, ImpB [] e.1 e.2 1 := apB1 i2_1 i3_1
 def Q1_0_1 : List (ℕ × ℕ) := [(3, 10), (5, 10), (17, 10), (65, 10), (129, 10), (7, 7), (19, 7), (11, 7), (21, 7), (35, 7), (67, 7), (69, 7), (81, 7), (73, 8), (97, 7), (131, 7), (133, 7), (145, 7), (137, 7), (161, 8), (193, 6)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_26 : { _u : Unit // pOk 1 Q1_0_1 = true } := ⟨seqL0_25.1, by decide +kernel⟩
-lemma p1_0_1_ok : pOk 1 Q1_0_1 = true := seqL0_26.2
+noncomputable def seqL0_33 : { _u : Unit // pOk 1 Q1_0_1 = true } := ⟨seqL0_32.1, by decide +kernel⟩
+lemma p1_0_1_ok : pOk 1 Q1_0_1 = true := seqL0_33.2
 lemma Q1_0_1_ok : ∀ e ∈ Q1_0_1, ImpB [] e.1 e.2 0 := sub_impB i23_0 (by decide +kernel)
-def r1_0_1_H_0 : Nat := 0x6fc788fa
-def r1_0_1_H_1 : Nat := 0x100000
-def r1_0_1_H_2 : Nat := 0x81200
-def r1_0_1_H_3 : Nat := 0x202001
-def r1_0_1_H_4 : Nat := 0x10004400
-def r1_0_1_H_5 : Nat := 0x104
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_27 : { _u : Unit // chk [] Q1_0_1 1 12 0 r1_0_1_H_0 1 = false } := ⟨seqL0_26.1, by decide +kernel⟩
-lemma r1_0_1_c_0 : chk [] Q1_0_1 1 12 0 r1_0_1_H_0 1 = false := seqL0_27.2
+noncomputable def seqL0_34 : { _u : Unit // Nat.beq (phiFull pbit_a0 (mz 1)) (mz 1) = true } := ⟨seqL0_33.1, by decide +kernel⟩
+lemma gSym_0_Z1_mz : Nat.beq (phiFull pbit_a0 (mz 1)) (mz 1) = true := seqL0_34.2
+lemma gSym_0_Z1 : symOk pbit_a0 sig_a0 1 1 = true := symOk_of_aut aut_0_ok gSym_0_Z1_mz
+def r1_0_1_A : List (List ℕ × List ℕ) := [(pbit_l5, sig_l5), (pbit_a0, sig_a0), (pbit_l6, sig_l6)]
+lemma r1_0_1_hA : ∀ g ∈ r1_0_1_A, symOk g.1 g.2 1 1 = true := by
+  intro g hg; simp only [r1_0_1_A, List.mem_cons, List.not_mem_nil, or_false] at hg
+  rcases hg with rfl | rfl | rfl
+  · exact loc_5_ok
+  · exact gSym_0_Z1
+  · exact loc_6_ok
+def r1_0_1_ps_0 : List (ℕ × ℕ) := [(6, 7), (1, 3), (2, 3)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_28 : { _u : Unit // chk [] Q1_0_1 1 12 0 r1_0_1_H_1 0 = false } := ⟨seqL0_27.1, by decide +kernel⟩
-lemma r1_0_1_c_1 : chk [] Q1_0_1 1 12 0 r1_0_1_H_1 0 = false := seqL0_28.2
+noncomputable def seqL0_35 : { _u : Unit // chkP Q1_0_1 1 12 0 r1_0_1_ps_0 1 = false } := ⟨seqL0_34.1, by decide +kernel⟩
+lemma r1_0_1_c_0 : chkP Q1_0_1 1 12 0 r1_0_1_ps_0 1 = false := seqL0_35.2
+def r1_0_1_ps_1 : List (ℕ × ℕ) := [(2, 4), (1, 2), (2, 6)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_29 : { _u : Unit // chk [] Q1_0_1 1 12 0 r1_0_1_H_2 0 = false } := ⟨seqL0_28.1, by decide +kernel⟩
-lemma r1_0_1_c_2 : chk [] Q1_0_1 1 12 0 r1_0_1_H_2 0 = false := seqL0_29.2
+noncomputable def seqL0_36 : { _u : Unit // chkP Q1_0_1 1 12 0 r1_0_1_ps_1 0 = false } := ⟨seqL0_35.1, by decide +kernel⟩
+lemma r1_0_1_c_1 : chkP Q1_0_1 1 12 0 r1_0_1_ps_1 0 = false := seqL0_36.2
+def r1_0_1_ps_2 : List (ℕ × ℕ) := [(3, 7), (3, 5), (1, 6), (3, 6)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_30 : { _u : Unit // chk [] Q1_0_1 1 12 0 r1_0_1_H_3 0 = false } := ⟨seqL0_29.1, by decide +kernel⟩
-lemma r1_0_1_c_3 : chk [] Q1_0_1 1 12 0 r1_0_1_H_3 0 = false := seqL0_30.2
+noncomputable def seqL0_37 : { _u : Unit // chkP Q1_0_1 1 12 0 r1_0_1_ps_2 0 = false } := ⟨seqL0_36.1, by decide +kernel⟩
+lemma r1_0_1_c_2 : chkP Q1_0_1 1 12 0 r1_0_1_ps_2 0 = false := seqL0_37.2
+def r1_0_1_M : List (List (ℕ × ℕ) × ℕ) := [(r1_0_1_ps_0, 1), (r1_0_1_ps_1, 0), (r1_0_1_ps_2, 0)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_31 : { _u : Unit // chk [] Q1_0_1 1 12 0 r1_0_1_H_4 0 = false } := ⟨seqL0_30.1, by decide +kernel⟩
-lemma r1_0_1_c_4 : chk [] Q1_0_1 1 12 0 r1_0_1_H_4 0 = false := seqL0_31.2
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-noncomputable def seqL0_32 : { _u : Unit // chk [] Q1_0_1 1 12 0 r1_0_1_H_5 0 = false } := ⟨seqL0_31.1, by decide +kernel⟩
-lemma r1_0_1_c_5 : chk [] Q1_0_1 1 12 0 r1_0_1_H_5 0 = false := seqL0_32.2
-def r1_0_1_M : List (ℕ × ℕ) := [(r1_0_1_H_0, 1), (r1_0_1_H_1, 0), (r1_0_1_H_2, 0), (r1_0_1_H_3, 0), (r1_0_1_H_4, 0), (r1_0_1_H_5, 0)]
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-noncomputable def seqL0_33 : { _u : Unit // mFull r1_0_1_M = true } := ⟨seqL0_32.1, by decide +kernel⟩
-lemma r1_0_1_full : mFull r1_0_1_M = true := seqL0_33.2
-lemma r1_0_1_ex : ∃ M : List (ℕ × ℕ), mFull M = true ∧ ∀ p ∈ M, chk [] Q1_0_1 1 12 0 p.1 p.2 = false := by
-  refine ⟨r1_0_1_M, r1_0_1_full, fun p hp => ?_⟩
-  simp only [r1_0_1_M, List.mem_cons, List.not_mem_nil, or_false] at hp
-  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl
+noncomputable def seqL0_38 : { _u : Unit // mFullSym 1 r1_0_1_A r1_0_1_M = true } := ⟨seqL0_37.1, by decide +kernel⟩
+lemma r1_0_1_full : mFullSym 1 r1_0_1_A r1_0_1_M = true := seqL0_38.2
+lemma r1_0_1_hchk : ∀ p ∈ r1_0_1_M, chkP Q1_0_1 1 12 0 p.1 p.2 = false := by
+  intro p hp; simp only [r1_0_1_M, List.mem_cons, List.not_mem_nil, or_false] at hp
+  rcases hp with rfl | rfl | rfl
   · exact r1_0_1_c_0
   · exact r1_0_1_c_1
   · exact r1_0_1_c_2
-  · exact r1_0_1_c_3
-  · exact r1_0_1_c_4
-  · exact r1_0_1_c_5
 lemma i1_0_1 : ImpB [] 1 13 0 :=
-  imp0_of p1_0_1_ok (by intro e he; have h := List.all_eq_true.1 (by decide +kernel : Q1_0_1.all (fun x => Nat.ble (13 - 1 - x.2) 15) = true) e he; exact Nat.le_of_ble_eq_true h) Q1_0_1_ok (Or.inr r1_0_1_ex)
+  imp0_of_sym p1_0_1_ok (by intro e he; have h := List.all_eq_true.1 (by decide +kernel : Q1_0_1.all (fun x => Nat.ble (13 - 1 - x.2) 15) = true) e he; exact Nat.le_of_ble_eq_true h) Q1_0_1_ok r1_0_1_hA r1_0_1_full r1_0_1_hchk
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_34 : { _u : Unit // ok1 (pr rt23_1 1) 1 13 11 2 = true } := ⟨seqL0_33.1, by decide +kernel⟩
-lemma r1_1_1_ok : ok1 (pr rt23_1 1) 1 13 11 2 = true := seqL0_34.2
-lemma i1_1_1 : ImpB [] 1 13 1 :=
-  imp1_ok1 (Lstart := 11) (steps := 2) r1_1_1_ok (fun x hx => i23_1 x (List.mem_of_mem_filter hx)) i1_0_1
+noncomputable def seqL0_39 : { _u : Unit // ok1 (pr rt23_1 1) 1 13 11 2 = true } := ⟨seqL0_38.1, by decide +kernel⟩
+lemma r1_1_1_ok : ok1 (pr rt23_1 1) 1 13 11 2 = true := seqL0_39.2
+lemma i1_1_1 : ImpB [] 1 13 1 := imp1_ok1 (Lstart := 11) (steps := 2) r1_1_1_ok (fun x hx => i23_1 x (List.mem_of_mem_filter hx)) i1_0_1
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_35 : { _u : Unit // ok0 (pr rt23_0 2) (2, 12) = true } := ⟨seqL0_34.1, by decide +kernel⟩
-lemma r1_0_2_ok : ok0 (pr rt23_0 2) (2, 12) = true := seqL0_35.2
-lemma i1_0_2 : ImpB [] 2 12 0 :=
-  imp0_ok0 r1_0_2_ok (fun x hx => i23_0 x (List.mem_of_mem_filter hx))
+noncomputable def seqL0_40 : { _u : Unit // ok0 (pr rt23_0 2) (2, 12) = true } := ⟨seqL0_39.1, by decide +kernel⟩
+lemma r1_0_2_ok : ok0 (pr rt23_0 2) (2, 12) = true := seqL0_40.2
+lemma i1_0_2 : ImpB [] 2 12 0 := imp0_ok0 r1_0_2_ok (fun x hx => i23_0 x (List.mem_of_mem_filter hx))
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_36 : { _u : Unit // ok1 (pr rt23_1 2) 2 12 11 2 = true } := ⟨seqL0_35.1, by decide +kernel⟩
-lemma r1_1_2_ok : ok1 (pr rt23_1 2) 2 12 11 2 = true := seqL0_36.2
-lemma i1_1_2 : ImpB [] 2 13 1 :=
-  imp1_ok1 (Lstart := 11) (steps := 2) r1_1_2_ok (fun x hx => i23_1 x (List.mem_of_mem_filter hx)) i1_0_2
+noncomputable def seqL0_41 : { _u : Unit // ok1 (pr rt23_1 2) 2 12 11 2 = true } := ⟨seqL0_40.1, by decide +kernel⟩
+lemma r1_1_2_ok : ok1 (pr rt23_1 2) 2 12 11 2 = true := seqL0_41.2
+lemma i1_1_2 : ImpB [] 2 13 1 := imp1_ok1 (Lstart := 11) (steps := 2) r1_1_2_ok (fun x hx => i23_1 x (List.mem_of_mem_filter hx)) i1_0_2
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_37 : { _u : Unit // ok0 (pr rt23_0 4) (4, 12) = true } := ⟨seqL0_36.1, by decide +kernel⟩
-lemma r1_0_4_ok : ok0 (pr rt23_0 4) (4, 12) = true := seqL0_37.2
-lemma i1_0_4 : ImpB [] 4 12 0 :=
-  imp0_ok0 r1_0_4_ok (fun x hx => i23_0 x (List.mem_of_mem_filter hx))
+noncomputable def seqL0_42 : { _u : Unit // ok0 (pr rt23_0 4) (4, 12) = true } := ⟨seqL0_41.1, by decide +kernel⟩
+lemma r1_0_4_ok : ok0 (pr rt23_0 4) (4, 12) = true := seqL0_42.2
+lemma i1_0_4 : ImpB [] 4 12 0 := imp0_ok0 r1_0_4_ok (fun x hx => i23_0 x (List.mem_of_mem_filter hx))
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_38 : { _u : Unit // ok1 (pr rt23_1 4) 4 12 11 2 = true } := ⟨seqL0_37.1, by decide +kernel⟩
-lemma r1_1_4_ok : ok1 (pr rt23_1 4) 4 12 11 2 = true := seqL0_38.2
-lemma i1_1_4 : ImpB [] 4 13 1 :=
-  imp1_ok1 (Lstart := 11) (steps := 2) r1_1_4_ok (fun x hx => i23_1 x (List.mem_of_mem_filter hx)) i1_0_4
+noncomputable def seqL0_43 : { _u : Unit // ok1 (pr rt23_1 4) 4 12 11 2 = true } := ⟨seqL0_42.1, by decide +kernel⟩
+lemma r1_1_4_ok : ok1 (pr rt23_1 4) 4 12 11 2 = true := seqL0_43.2
+lemma i1_1_4 : ImpB [] 4 13 1 := imp1_ok1 (Lstart := 11) (steps := 2) r1_1_4_ok (fun x hx => i23_1 x (List.mem_of_mem_filter hx)) i1_0_4
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_39 : { _u : Unit // ok0 (pr rt23_0 8) (8, 12) = true } := ⟨seqL0_38.1, by decide +kernel⟩
-lemma r1_0_8_ok : ok0 (pr rt23_0 8) (8, 12) = true := seqL0_39.2
-lemma i1_0_8 : ImpB [] 8 12 0 :=
-  imp0_ok0 r1_0_8_ok (fun x hx => i23_0 x (List.mem_of_mem_filter hx))
+noncomputable def seqL0_44 : { _u : Unit // ok0 (pr rt23_0 8) (8, 12) = true } := ⟨seqL0_43.1, by decide +kernel⟩
+lemma r1_0_8_ok : ok0 (pr rt23_0 8) (8, 12) = true := seqL0_44.2
+lemma i1_0_8 : ImpB [] 8 12 0 := imp0_ok0 r1_0_8_ok (fun x hx => i23_0 x (List.mem_of_mem_filter hx))
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_40 : { _u : Unit // ok1 (pr rt23_1 8) 8 12 11 2 = true } := ⟨seqL0_39.1, by decide +kernel⟩
-lemma r1_1_8_ok : ok1 (pr rt23_1 8) 8 12 11 2 = true := seqL0_40.2
-lemma i1_1_8 : ImpB [] 8 13 1 :=
-  imp1_ok1 (Lstart := 11) (steps := 2) r1_1_8_ok (fun x hx => i23_1 x (List.mem_of_mem_filter hx)) i1_0_8
+noncomputable def seqL0_45 : { _u : Unit // pOk 8 (pr rt23_1 8) = true } := ⟨seqL0_44.1, by decide +kernel⟩
+lemma p1_1_8_base_ok : pOk 8 (pr rt23_1 8) = true := seqL0_45.2
+lemma i1_1_8_base : ImpB [] 8 11 1 := imp1_of_sub p1_1_8_base_ok (fun x hx => i23_1 x (List.mem_of_mem_filter hx)) (by decide +kernel)
+def Q1_1_8_12 : List (ℕ × ℕ) := [(9, 10), (10, 11), (12, 10), (24, 10), (40, 10), (72, 11), (136, 10), (11, 8), (13, 7), (25, 7), (14, 8), (26, 8), (28, 7), (41, 7), (42, 9), (44, 7), (56, 7), (73, 9), (74, 9), (76, 8), (88, 8), (104, 9), (137, 8), (138, 9), (140, 7), (152, 7), (168, 9), (200, 8)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_41 : { _u : Unit // ok0 (pr rt23_0 32) (32, 12) = true } := ⟨seqL0_40.1, by decide +kernel⟩
-lemma r1_0_32_ok : ok0 (pr rt23_0 32) (32, 12) = true := seqL0_41.2
-lemma i1_0_32 : ImpB [] 32 12 0 :=
-  imp0_ok0 r1_0_32_ok (fun x hx => i23_0 x (List.mem_of_mem_filter hx))
+noncomputable def seqL0_46 : { _u : Unit // pOk 8 Q1_1_8_12 = true } := ⟨seqL0_45.1, by decide +kernel⟩
+lemma p1_1_8_12_ok : pOk 8 Q1_1_8_12 = true := seqL0_46.2
+lemma Q1_1_8_12_ok : ∀ e ∈ Q1_1_8_12, ImpB [] e.1 e.2 1 := sub_impB i23_1 (by decide +kernel)
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_42 : { _u : Unit // ok1 (pr rt23_1 32) 32 12 12 1 = true } := ⟨seqL0_41.1, by decide +kernel⟩
-lemma r1_1_32_ok : ok1 (pr rt23_1 32) 32 12 12 1 = true := seqL0_42.2
-lemma i1_1_32 : ImpB [] 32 13 1 :=
-  imp1_ok1 (Lstart := 12) (steps := 1) r1_1_32_ok (fun x hx => i23_1 x (List.mem_of_mem_filter hx)) i1_0_32
+noncomputable def seqL0_47 : { _u : Unit // Nat.beq (phiFull pbit_a0 (mz 8)) (mz 8) = true } := ⟨seqL0_46.1, by decide +kernel⟩
+lemma gSym_0_Z8_mz : Nat.beq (phiFull pbit_a0 (mz 8)) (mz 8) = true := seqL0_47.2
+lemma gSym_0_Z8 : symOk pbit_a0 sig_a0 8 8 = true := symOk_of_aut aut_0_ok gSym_0_Z8_mz
+def r1_1_8_12_A : List (List ℕ × List ℕ) := [(pbit_a0, sig_a0)]
+lemma r1_1_8_12_hA : ∀ g ∈ r1_1_8_12_A, symOk g.1 g.2 8 8 = true := by
+  intro g hg; simp only [r1_1_8_12_A, List.mem_cons, List.not_mem_nil, or_false] at hg
+  rcases hg with rfl
+  · exact gSym_0_Z8
+def r1_1_8_12_ps_0 : List (ℕ × ℕ) := [(0, 1), (0, 2), (0, 5), (0, 6), (0, 7), (1, 2), (1, 5), (1, 6), (1, 7), (2, 4), (2, 5), (2, 6), (2, 7), (5, 6), (5, 7), (6, 7)]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+noncomputable def seqL0_48 : { _u : Unit // chkP Q1_1_8_12 8 11 1 r1_1_8_12_ps_0 1 = false } := ⟨seqL0_47.1, by decide +kernel⟩
+lemma r1_1_8_12_c_0 : chkP Q1_1_8_12 8 11 1 r1_1_8_12_ps_0 1 = false := seqL0_48.2
+def r1_1_8_12_M : List (List (ℕ × ℕ) × ℕ) := [(r1_1_8_12_ps_0, 1)]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+noncomputable def seqL0_49 : { _u : Unit // mFullSym 8 r1_1_8_12_A r1_1_8_12_M = true } := ⟨seqL0_48.1, by decide +kernel⟩
+lemma r1_1_8_12_full : mFullSym 8 r1_1_8_12_A r1_1_8_12_M = true := seqL0_49.2
+lemma r1_1_8_12_hchk : ∀ p ∈ r1_1_8_12_M, chkP Q1_1_8_12 8 11 1 p.1 p.2 = false := by
+  intro p hp; simp only [r1_1_8_12_M, List.mem_cons, List.not_mem_nil, or_false] at hp
+  rcases hp with rfl
+  · exact r1_1_8_12_c_0
+lemma i1_1_8_12 : ImpB [] 8 12 1 :=
+  imp1_stepPart_sym (L := 11) p1_1_8_12_ok
+    (by intro e he; have h := List.all_eq_true.1 (by decide +kernel : Q1_1_8_12.all (fun x => Nat.ble (11 - x.2) 15) = true) e he; exact Nat.le_of_ble_eq_true h)
+    (impB_mono i1_0_8 (by omega)) i1_1_8_base Q1_1_8_12_ok r1_1_8_12_hA r1_1_8_12_full r1_1_8_12_hchk
+def Q1_1_8_13 : List (ℕ × ℕ) := [(9, 10), (10, 11), (12, 10), (24, 10), (40, 10), (72, 11), (136, 10), (11, 8), (13, 7), (25, 7), (14, 8), (26, 8), (28, 7), (41, 7), (42, 9), (44, 7), (56, 7), (73, 9), (74, 9), (76, 8), (88, 8), (104, 9), (137, 8), (138, 9), (140, 7), (152, 7), (168, 9), (200, 8)]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+noncomputable def seqL0_50 : { _u : Unit // pOk 8 Q1_1_8_13 = true } := ⟨seqL0_49.1, by decide +kernel⟩
+lemma p1_1_8_13_ok : pOk 8 Q1_1_8_13 = true := seqL0_50.2
+lemma Q1_1_8_13_ok : ∀ e ∈ Q1_1_8_13, ImpB [] e.1 e.2 1 := sub_impB i23_1 (by decide +kernel)
+def r1_1_8_13_A : List (List ℕ × List ℕ) := [(pbit_a0, sig_a0)]
+lemma r1_1_8_13_hA : ∀ g ∈ r1_1_8_13_A, symOk g.1 g.2 8 8 = true := by
+  intro g hg; simp only [r1_1_8_13_A, List.mem_cons, List.not_mem_nil, or_false] at hg
+  rcases hg with rfl
+  · exact gSym_0_Z8
+def r1_1_8_13_ps_0 : List (ℕ × ℕ) := [(0, 6), (1, 2), (1, 5), (1, 6), (1, 7), (2, 6), (5, 6), (5, 7), (6, 7), (2, 4), (0, 2), (2, 7), (0, 1), (0, 7), (0, 5), (2, 5)]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+noncomputable def seqL0_51 : { _u : Unit // chkP Q1_1_8_13 8 12 1 r1_1_8_13_ps_0 1 = false } := ⟨seqL0_50.1, by decide +kernel⟩
+lemma r1_1_8_13_c_0 : chkP Q1_1_8_13 8 12 1 r1_1_8_13_ps_0 1 = false := seqL0_51.2
+def r1_1_8_13_M : List (List (ℕ × ℕ) × ℕ) := [(r1_1_8_13_ps_0, 1)]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+noncomputable def seqL0_52 : { _u : Unit // mFullSym 8 r1_1_8_13_A r1_1_8_13_M = true } := ⟨seqL0_51.1, by decide +kernel⟩
+lemma r1_1_8_13_full : mFullSym 8 r1_1_8_13_A r1_1_8_13_M = true := seqL0_52.2
+lemma r1_1_8_13_hchk : ∀ p ∈ r1_1_8_13_M, chkP Q1_1_8_13 8 12 1 p.1 p.2 = false := by
+  intro p hp; simp only [r1_1_8_13_M, List.mem_cons, List.not_mem_nil, or_false] at hp
+  rcases hp with rfl
+  · exact r1_1_8_13_c_0
+lemma i1_1_8_13 : ImpB [] 8 13 1 :=
+  imp1_stepPart_sym (L := 12) p1_1_8_13_ok
+    (by intro e he; have h := List.all_eq_true.1 (by decide +kernel : Q1_1_8_13.all (fun x => Nat.ble (12 - x.2) 15) = true) e he; exact Nat.le_of_ble_eq_true h)
+    (impB_mono i1_0_8 (by omega)) i1_1_8_12 Q1_1_8_13_ok r1_1_8_13_hA r1_1_8_13_full r1_1_8_13_hchk
+lemma i1_1_8 : ImpB [] 8 13 1 := i1_1_8_13
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+noncomputable def seqL0_53 : { _u : Unit // ok0 (pr rt23_0 32) (32, 12) = true } := ⟨seqL0_52.1, by decide +kernel⟩
+lemma r1_0_32_ok : ok0 (pr rt23_0 32) (32, 12) = true := seqL0_53.2
+lemma i1_0_32 : ImpB [] 32 12 0 := imp0_ok0 r1_0_32_ok (fun x hx => i23_0 x (List.mem_of_mem_filter hx))
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+noncomputable def seqL0_54 : { _u : Unit // ok1 (pr rt23_1 32) 32 12 12 1 = true } := ⟨seqL0_53.1, by decide +kernel⟩
+lemma r1_1_32_ok : ok1 (pr rt23_1 32) 32 12 12 1 = true := seqL0_54.2
+lemma i1_1_32 : ImpB [] 32 13 1 := imp1_ok1 (Lstart := 12) (steps := 1) r1_1_32_ok (fun x hx => i23_1 x (List.mem_of_mem_filter hx)) i1_0_32
 def Q1_0_64 : List (ℕ × ℕ) := [(65, 10), (66, 10), (68, 10), (80, 10), (72, 10), (96, 10), (192, 10), (67, 7), (69, 7), (81, 7), (70, 7), (82, 7), (73, 8), (74, 8), (76, 7), (88, 7), (84, 7), (97, 7), (98, 7), (100, 7), (112, 7), (104, 8), (193, 6), (194, 7), (196, 7), (208, 7), (200, 7), (224, 6)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_43 : { _u : Unit // pOk 64 Q1_0_64 = true } := ⟨seqL0_42.1, by decide +kernel⟩
-lemma p1_0_64_ok : pOk 64 Q1_0_64 = true := seqL0_43.2
+noncomputable def seqL0_55 : { _u : Unit // pOk 64 Q1_0_64 = true } := ⟨seqL0_54.1, by decide +kernel⟩
+lemma p1_0_64_ok : pOk 64 Q1_0_64 = true := seqL0_55.2
 lemma Q1_0_64_ok : ∀ e ∈ Q1_0_64, ImpB [] e.1 e.2 0 := sub_impB i23_0 (by decide +kernel)
-def r1_0_64_H_0 : Nat := 0x2dda6d3a
-def r1_0_64_H_1 : Nat := 0x12000000
-def r1_0_64_H_2 : Nat := 0x40081
-def r1_0_64_H_3 : Nat := 0x244
-def r1_0_64_H_4 : Nat := 0x19000
-def r1_0_64_H_5 : Nat := 0x40200000
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_44 : { _u : Unit // chk [] Q1_0_64 64 12 0 r1_0_64_H_0 1 = false } := ⟨seqL0_43.1, by decide +kernel⟩
-lemma r1_0_64_c_0 : chk [] Q1_0_64 64 12 0 r1_0_64_H_0 1 = false := seqL0_44.2
+noncomputable def seqL0_56 : { _u : Unit // Nat.beq (phiFull pbit_a0 (mz 64)) (mz 64) = true } := ⟨seqL0_55.1, by decide +kernel⟩
+lemma gSym_0_Z64_mz : Nat.beq (phiFull pbit_a0 (mz 64)) (mz 64) = true := seqL0_56.2
+lemma gSym_0_Z64 : symOk pbit_a0 sig_a0 64 64 = true := symOk_of_aut aut_0_ok gSym_0_Z64_mz
+def r1_0_64_A : List (List ℕ × List ℕ) := [(pbit_a0, sig_a0)]
+lemma r1_0_64_hA : ∀ g ∈ r1_0_64_A, symOk g.1 g.2 64 64 = true := by
+  intro g hg; simp only [r1_0_64_A, List.mem_cons, List.not_mem_nil, or_false] at hg
+  rcases hg with rfl
+  · exact gSym_0_Z64
+def r1_0_64_ps_0 : List (ℕ × ℕ) := [(5, 7), (2, 7), (2, 3)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_45 : { _u : Unit // chk [] Q1_0_64 64 12 0 r1_0_64_H_1 0 = false } := ⟨seqL0_44.1, by decide +kernel⟩
-lemma r1_0_64_c_1 : chk [] Q1_0_64 64 12 0 r1_0_64_H_1 0 = false := seqL0_45.2
+noncomputable def seqL0_57 : { _u : Unit // chkP Q1_0_64 64 12 0 r1_0_64_ps_0 1 = false } := ⟨seqL0_56.1, by decide +kernel⟩
+lemma r1_0_64_c_0 : chkP Q1_0_64 64 12 0 r1_0_64_ps_0 1 = false := seqL0_57.2
+def r1_0_64_ps_1 : List (ℕ × ℕ) := [(3, 7), (2, 5), (0, 3), (3, 5)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_46 : { _u : Unit // chk [] Q1_0_64 64 12 0 r1_0_64_H_2 0 = false } := ⟨seqL0_45.1, by decide +kernel⟩
-lemma r1_0_64_c_2 : chk [] Q1_0_64 64 12 0 r1_0_64_H_2 0 = false := seqL0_46.2
+noncomputable def seqL0_58 : { _u : Unit // chkP Q1_0_64 64 12 0 r1_0_64_ps_1 0 = false } := ⟨seqL0_57.1, by decide +kernel⟩
+lemma r1_0_64_c_1 : chkP Q1_0_64 64 12 0 r1_0_64_ps_1 0 = false := seqL0_58.2
+def r1_0_64_ps_2 : List (ℕ × ℕ) := [(2, 4), (1, 5), (1, 3)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_47 : { _u : Unit // chk [] Q1_0_64 64 12 0 r1_0_64_H_3 0 = false } := ⟨seqL0_46.1, by decide +kernel⟩
-lemma r1_0_64_c_3 : chk [] Q1_0_64 64 12 0 r1_0_64_H_3 0 = false := seqL0_47.2
+noncomputable def seqL0_59 : { _u : Unit // chkP Q1_0_64 64 12 0 r1_0_64_ps_2 0 = false } := ⟨seqL0_58.1, by decide +kernel⟩
+lemma r1_0_64_c_2 : chkP Q1_0_64 64 12 0 r1_0_64_ps_2 0 = false := seqL0_59.2
+def r1_0_64_ps_3 : List (ℕ × ℕ) := [(0, 7), (1, 7), (0, 5)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_48 : { _u : Unit // chk [] Q1_0_64 64 12 0 r1_0_64_H_4 0 = false } := ⟨seqL0_47.1, by decide +kernel⟩
-lemma r1_0_64_c_4 : chk [] Q1_0_64 64 12 0 r1_0_64_H_4 0 = false := seqL0_48.2
+noncomputable def seqL0_60 : { _u : Unit // chkP Q1_0_64 64 12 0 r1_0_64_ps_3 0 = false } := ⟨seqL0_59.1, by decide +kernel⟩
+lemma r1_0_64_c_3 : chkP Q1_0_64 64 12 0 r1_0_64_ps_3 0 = false := seqL0_60.2
+def r1_0_64_ps_4 : List (ℕ × ℕ) := [(0, 1), (0, 2), (1, 2)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_49 : { _u : Unit // chk [] Q1_0_64 64 12 0 r1_0_64_H_5 0 = false } := ⟨seqL0_48.1, by decide +kernel⟩
-lemma r1_0_64_c_5 : chk [] Q1_0_64 64 12 0 r1_0_64_H_5 0 = false := seqL0_49.2
-def r1_0_64_M : List (ℕ × ℕ) := [(r1_0_64_H_0, 1), (r1_0_64_H_1, 0), (r1_0_64_H_2, 0), (r1_0_64_H_3, 0), (r1_0_64_H_4, 0), (r1_0_64_H_5, 0)]
+noncomputable def seqL0_61 : { _u : Unit // chkP Q1_0_64 64 12 0 r1_0_64_ps_4 0 = false } := ⟨seqL0_60.1, by decide +kernel⟩
+lemma r1_0_64_c_4 : chkP Q1_0_64 64 12 0 r1_0_64_ps_4 0 = false := seqL0_61.2
+def r1_0_64_M : List (List (ℕ × ℕ) × ℕ) := [(r1_0_64_ps_0, 1), (r1_0_64_ps_1, 0), (r1_0_64_ps_2, 0), (r1_0_64_ps_3, 0), (r1_0_64_ps_4, 0)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_50 : { _u : Unit // mFull r1_0_64_M = true } := ⟨seqL0_49.1, by decide +kernel⟩
-lemma r1_0_64_full : mFull r1_0_64_M = true := seqL0_50.2
-lemma r1_0_64_ex : ∃ M : List (ℕ × ℕ), mFull M = true ∧ ∀ p ∈ M, chk [] Q1_0_64 64 12 0 p.1 p.2 = false := by
-  refine ⟨r1_0_64_M, r1_0_64_full, fun p hp => ?_⟩
-  simp only [r1_0_64_M, List.mem_cons, List.not_mem_nil, or_false] at hp
-  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl
+noncomputable def seqL0_62 : { _u : Unit // mFullSym 64 r1_0_64_A r1_0_64_M = true } := ⟨seqL0_61.1, by decide +kernel⟩
+lemma r1_0_64_full : mFullSym 64 r1_0_64_A r1_0_64_M = true := seqL0_62.2
+lemma r1_0_64_hchk : ∀ p ∈ r1_0_64_M, chkP Q1_0_64 64 12 0 p.1 p.2 = false := by
+  intro p hp; simp only [r1_0_64_M, List.mem_cons, List.not_mem_nil, or_false] at hp
+  rcases hp with rfl | rfl | rfl | rfl | rfl
   · exact r1_0_64_c_0
   · exact r1_0_64_c_1
   · exact r1_0_64_c_2
   · exact r1_0_64_c_3
   · exact r1_0_64_c_4
-  · exact r1_0_64_c_5
 lemma i1_0_64 : ImpB [] 64 13 0 :=
-  imp0_of p1_0_64_ok (by intro e he; have h := List.all_eq_true.1 (by decide +kernel : Q1_0_64.all (fun x => Nat.ble (13 - 1 - x.2) 15) = true) e he; exact Nat.le_of_ble_eq_true h) Q1_0_64_ok (Or.inr r1_0_64_ex)
+  imp0_of_sym p1_0_64_ok (by intro e he; have h := List.all_eq_true.1 (by decide +kernel : Q1_0_64.all (fun x => Nat.ble (13 - 1 - x.2) 15) = true) e he; exact Nat.le_of_ble_eq_true h) Q1_0_64_ok r1_0_64_hA r1_0_64_full r1_0_64_hchk
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_51 : { _u : Unit // pOk 64 (pr rt23_1 64) = true } := ⟨seqL0_50.1, by decide +kernel⟩
-lemma p1_1_64_base_ok : pOk 64 (pr rt23_1 64) = true := seqL0_51.2
-lemma i1_1_64_base : ImpB [] 64 11 1 :=
-  imp1_of_sub p1_1_64_base_ok (fun x hx => i23_1 x (List.mem_of_mem_filter hx)) (by decide +kernel)
+noncomputable def seqL0_63 : { _u : Unit // pOk 64 (pr rt23_1 64) = true } := ⟨seqL0_62.1, by decide +kernel⟩
+lemma p1_1_64_base_ok : pOk 64 (pr rt23_1 64) = true := seqL0_63.2
+lemma i1_1_64_base : ImpB [] 64 11 1 := imp1_of_sub p1_1_64_base_ok (fun x hx => i23_1 x (List.mem_of_mem_filter hx)) (by decide +kernel)
 def Q1_1_64_12 : List (ℕ × ℕ) := [(65, 11), (66, 11), (68, 11), (80, 11), (72, 11), (96, 11), (192, 11), (67, 8), (69, 8), (81, 8), (70, 8), (82, 8), (73, 9), (74, 9), (76, 8), (88, 8), (84, 8), (97, 8), (98, 8), (100, 8), (112, 8), (104, 9), (193, 7), (194, 8), (196, 8), (208, 8), (200, 8), (224, 7)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_52 : { _u : Unit // pOk 64 Q1_1_64_12 = true } := ⟨seqL0_51.1, by decide +kernel⟩
-lemma p1_1_64_12_ok : pOk 64 Q1_1_64_12 = true := seqL0_52.2
+noncomputable def seqL0_64 : { _u : Unit // pOk 64 Q1_1_64_12 = true } := ⟨seqL0_63.1, by decide +kernel⟩
+lemma p1_1_64_12_ok : pOk 64 Q1_1_64_12 = true := seqL0_64.2
 lemma Q1_1_64_12_ok : ∀ e ∈ Q1_1_64_12, ImpB [] e.1 e.2 1 := sub_impB i23_1 (by decide +kernel)
-def r1_1_64_12_H_0 : Nat := 0x7fffffff
+def r1_1_64_12_A : List (List ℕ × List ℕ) := [(pbit_a0, sig_a0)]
+lemma r1_1_64_12_hA : ∀ g ∈ r1_1_64_12_A, symOk g.1 g.2 64 64 = true := by
+  intro g hg; simp only [r1_1_64_12_A, List.mem_cons, List.not_mem_nil, or_false] at hg
+  rcases hg with rfl
+  · exact gSym_0_Z64
+def r1_1_64_12_ps_0 : List (ℕ × ℕ) := [(0, 1), (0, 2), (0, 3), (0, 5), (0, 7), (1, 2), (1, 3), (1, 5), (1, 7), (2, 3), (2, 4), (2, 5), (2, 7), (3, 5), (3, 7), (5, 7)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_53 : { _u : Unit // chk [] Q1_1_64_12 64 11 1 r1_1_64_12_H_0 1 = false } := ⟨seqL0_52.1, by decide +kernel⟩
-lemma r1_1_64_12_c_0 : chk [] Q1_1_64_12 64 11 1 r1_1_64_12_H_0 1 = false := seqL0_53.2
-def r1_1_64_12_M : List (ℕ × ℕ) := [(r1_1_64_12_H_0, 1)]
+noncomputable def seqL0_65 : { _u : Unit // chkP Q1_1_64_12 64 11 1 r1_1_64_12_ps_0 1 = false } := ⟨seqL0_64.1, by decide +kernel⟩
+lemma r1_1_64_12_c_0 : chkP Q1_1_64_12 64 11 1 r1_1_64_12_ps_0 1 = false := seqL0_65.2
+def r1_1_64_12_M : List (List (ℕ × ℕ) × ℕ) := [(r1_1_64_12_ps_0, 1)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_54 : { _u : Unit // mFull r1_1_64_12_M = true } := ⟨seqL0_53.1, by decide +kernel⟩
-lemma r1_1_64_12_full : mFull r1_1_64_12_M = true := seqL0_54.2
-lemma r1_1_64_12_ex : ∃ M : List (ℕ × ℕ), mFull M = true ∧ ∀ p ∈ M, chk [] Q1_1_64_12 64 11 1 p.1 p.2 = false := by
-  refine ⟨r1_1_64_12_M, r1_1_64_12_full, fun p hp => ?_⟩
-  simp only [r1_1_64_12_M, List.mem_cons, List.not_mem_nil, or_false] at hp
+noncomputable def seqL0_66 : { _u : Unit // mFullSym 64 r1_1_64_12_A r1_1_64_12_M = true } := ⟨seqL0_65.1, by decide +kernel⟩
+lemma r1_1_64_12_full : mFullSym 64 r1_1_64_12_A r1_1_64_12_M = true := seqL0_66.2
+lemma r1_1_64_12_hchk : ∀ p ∈ r1_1_64_12_M, chkP Q1_1_64_12 64 11 1 p.1 p.2 = false := by
+  intro p hp; simp only [r1_1_64_12_M, List.mem_cons, List.not_mem_nil, or_false] at hp
   rcases hp with rfl
   · exact r1_1_64_12_c_0
 lemma i1_1_64_12 : ImpB [] 64 12 1 :=
-  imp1_stepPart (L := 11) p1_1_64_12_ok
+  imp1_stepPart_sym (L := 11) p1_1_64_12_ok
     (by intro e he; have h := List.all_eq_true.1 (by decide +kernel : Q1_1_64_12.all (fun x => Nat.ble (11 - x.2) 15) = true) e he; exact Nat.le_of_ble_eq_true h)
-    (impB_mono i1_0_64 (by omega)) i1_1_64_base Q1_1_64_12_ok r1_1_64_12_ex
+    (impB_mono i1_0_64 (by omega)) i1_1_64_base Q1_1_64_12_ok r1_1_64_12_hA r1_1_64_12_full r1_1_64_12_hchk
 def Q1_1_64_13 : List (ℕ × ℕ) := [(65, 11), (66, 11), (68, 11), (80, 11), (72, 11), (96, 11), (192, 11), (67, 8), (69, 8), (81, 8), (70, 8), (82, 8), (73, 9), (74, 9), (76, 8), (88, 8), (84, 8), (97, 8), (98, 8), (100, 8), (112, 8), (104, 9), (193, 7), (194, 8), (196, 8), (208, 8), (200, 8), (224, 7)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_55 : { _u : Unit // pOk 64 Q1_1_64_13 = true } := ⟨seqL0_54.1, by decide +kernel⟩
-lemma p1_1_64_13_ok : pOk 64 Q1_1_64_13 = true := seqL0_55.2
+noncomputable def seqL0_67 : { _u : Unit // pOk 64 Q1_1_64_13 = true } := ⟨seqL0_66.1, by decide +kernel⟩
+lemma p1_1_64_13_ok : pOk 64 Q1_1_64_13 = true := seqL0_67.2
 lemma Q1_1_64_13_ok : ∀ e ∈ Q1_1_64_13, ImpB [] e.1 e.2 1 := sub_impB i23_1 (by decide +kernel)
-def r1_1_64_13_H_0 : Nat := 0x7fffffff
+def r1_1_64_13_A : List (List ℕ × List ℕ) := [(pbit_a0, sig_a0)]
+lemma r1_1_64_13_hA : ∀ g ∈ r1_1_64_13_A, symOk g.1 g.2 64 64 = true := by
+  intro g hg; simp only [r1_1_64_13_A, List.mem_cons, List.not_mem_nil, or_false] at hg
+  rcases hg with rfl
+  · exact gSym_0_Z64
+def r1_1_64_13_ps_0 : List (ℕ × ℕ) := [(0, 1), (0, 2), (0, 3), (0, 5), (0, 7), (1, 2), (1, 3), (1, 5), (1, 7), (2, 3), (2, 4), (2, 5), (2, 7), (3, 5), (3, 7), (5, 7)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_56 : { _u : Unit // chk [] Q1_1_64_13 64 12 1 r1_1_64_13_H_0 1 = false } := ⟨seqL0_55.1, by decide +kernel⟩
-lemma r1_1_64_13_c_0 : chk [] Q1_1_64_13 64 12 1 r1_1_64_13_H_0 1 = false := seqL0_56.2
-def r1_1_64_13_M : List (ℕ × ℕ) := [(r1_1_64_13_H_0, 1)]
+noncomputable def seqL0_68 : { _u : Unit // chkP Q1_1_64_13 64 12 1 r1_1_64_13_ps_0 1 = false } := ⟨seqL0_67.1, by decide +kernel⟩
+lemma r1_1_64_13_c_0 : chkP Q1_1_64_13 64 12 1 r1_1_64_13_ps_0 1 = false := seqL0_68.2
+def r1_1_64_13_M : List (List (ℕ × ℕ) × ℕ) := [(r1_1_64_13_ps_0, 1)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_57 : { _u : Unit // mFull r1_1_64_13_M = true } := ⟨seqL0_56.1, by decide +kernel⟩
-lemma r1_1_64_13_full : mFull r1_1_64_13_M = true := seqL0_57.2
-lemma r1_1_64_13_ex : ∃ M : List (ℕ × ℕ), mFull M = true ∧ ∀ p ∈ M, chk [] Q1_1_64_13 64 12 1 p.1 p.2 = false := by
-  refine ⟨r1_1_64_13_M, r1_1_64_13_full, fun p hp => ?_⟩
-  simp only [r1_1_64_13_M, List.mem_cons, List.not_mem_nil, or_false] at hp
+noncomputable def seqL0_69 : { _u : Unit // mFullSym 64 r1_1_64_13_A r1_1_64_13_M = true } := ⟨seqL0_68.1, by decide +kernel⟩
+lemma r1_1_64_13_full : mFullSym 64 r1_1_64_13_A r1_1_64_13_M = true := seqL0_69.2
+lemma r1_1_64_13_hchk : ∀ p ∈ r1_1_64_13_M, chkP Q1_1_64_13 64 12 1 p.1 p.2 = false := by
+  intro p hp; simp only [r1_1_64_13_M, List.mem_cons, List.not_mem_nil, or_false] at hp
   rcases hp with rfl
   · exact r1_1_64_13_c_0
 lemma i1_1_64_13 : ImpB [] 64 13 1 :=
-  imp1_stepPart (L := 12) p1_1_64_13_ok
+  imp1_stepPart_sym (L := 12) p1_1_64_13_ok
     (by intro e he; have h := List.all_eq_true.1 (by decide +kernel : Q1_1_64_13.all (fun x => Nat.ble (12 - x.2) 15) = true) e he; exact Nat.le_of_ble_eq_true h)
-    (impB_mono i1_0_64 (by omega)) i1_1_64_12 Q1_1_64_13_ok r1_1_64_13_ex
+    (impB_mono i1_0_64 (by omega)) i1_1_64_12 Q1_1_64_13_ok r1_1_64_13_hA r1_1_64_13_full r1_1_64_13_hchk
 def Q1_1_64_14 : List (ℕ × ℕ) := [(65, 11), (66, 11), (68, 11), (80, 11), (72, 11), (96, 11), (192, 11), (67, 8), (69, 8), (81, 8), (70, 8), (82, 8), (73, 9), (74, 9), (76, 8), (88, 8), (84, 8), (97, 8), (98, 8), (100, 8), (112, 8), (104, 9), (193, 7), (194, 8), (196, 8), (208, 8), (200, 8), (224, 7)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_58 : { _u : Unit // pOk 64 Q1_1_64_14 = true } := ⟨seqL0_57.1, by decide +kernel⟩
-lemma p1_1_64_14_ok : pOk 64 Q1_1_64_14 = true := seqL0_58.2
+noncomputable def seqL0_70 : { _u : Unit // pOk 64 Q1_1_64_14 = true } := ⟨seqL0_69.1, by decide +kernel⟩
+lemma p1_1_64_14_ok : pOk 64 Q1_1_64_14 = true := seqL0_70.2
 lemma Q1_1_64_14_ok : ∀ e ∈ Q1_1_64_14, ImpB [] e.1 e.2 1 := sub_impB i23_1 (by decide +kernel)
-def r1_1_64_14_H_0 : Nat := 0x25da6d3a
-def r1_1_64_14_H_1 : Nat := 0x8000000
-def r1_1_64_14_H_2 : Nat := 0x4
-def r1_1_64_14_H_3 : Nat := 0x10000000
-def r1_1_64_14_H_4 : Nat := 0x80
-def r1_1_64_14_H_5 : Nat := 0x40000000
-def r1_1_64_14_H_6 : Nat := 0x10000
-def r1_1_64_14_H_7 : Nat := 0x8000
-def r1_1_64_14_H_8 : Nat := 0x2000000
-def r1_1_64_14_H_9 : Nat := 0x40
-def r1_1_64_14_H_10 : Nat := 0x40000
-def r1_1_64_14_H_11 : Nat := 0x200000
-def r1_1_64_14_H_12 : Nat := 0x200
-def r1_1_64_14_H_13 : Nat := 0x1000
-def r1_1_64_14_H_14 : Nat := 0x1
+def r1_1_64_14_A : List (List ℕ × List ℕ) := [(pbit_a0, sig_a0)]
+lemma r1_1_64_14_hA : ∀ g ∈ r1_1_64_14_A, symOk g.1 g.2 64 64 = true := by
+  intro g hg; simp only [r1_1_64_14_A, List.mem_cons, List.not_mem_nil, or_false] at hg
+  rcases hg with rfl
+  · exact gSym_0_Z64
+def r1_1_64_14_ps_0 : List (ℕ × ℕ) := []
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_59 : { _u : Unit // chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_0 1 = false } := ⟨seqL0_58.1, by decide +kernel⟩
-lemma r1_1_64_14_c_0 : chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_0 1 = false := seqL0_59.2
+noncomputable def seqL0_71 : { _u : Unit // chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_0 1 = false } := ⟨seqL0_70.1, by decide +kernel⟩
+lemma r1_1_64_14_c_0 : chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_0 1 = false := seqL0_71.2
+def r1_1_64_14_ps_1 : List (ℕ × ℕ) := [(1, 5)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_60 : { _u : Unit // chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_1 0 = false } := ⟨seqL0_59.1, by decide +kernel⟩
-lemma r1_1_64_14_c_1 : chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_1 0 = false := seqL0_60.2
+noncomputable def seqL0_72 : { _u : Unit // chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_1 0 = false } := ⟨seqL0_71.1, by decide +kernel⟩
+lemma r1_1_64_14_c_1 : chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_1 0 = false := seqL0_72.2
+def r1_1_64_14_ps_2 : List (ℕ × ℕ) := [(2, 4)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_61 : { _u : Unit // chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_2 0 = false } := ⟨seqL0_60.1, by decide +kernel⟩
-lemma r1_1_64_14_c_2 : chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_2 0 = false := seqL0_61.2
+noncomputable def seqL0_73 : { _u : Unit // chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_2 0 = false } := ⟨seqL0_72.1, by decide +kernel⟩
+lemma r1_1_64_14_c_2 : chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_2 0 = false := seqL0_73.2
+def r1_1_64_14_ps_3 : List (ℕ × ℕ) := [(0, 2)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_62 : { _u : Unit // chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_3 0 = false } := ⟨seqL0_61.1, by decide +kernel⟩
-lemma r1_1_64_14_c_3 : chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_3 0 = false := seqL0_62.2
+noncomputable def seqL0_74 : { _u : Unit // chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_3 0 = false } := ⟨seqL0_73.1, by decide +kernel⟩
+lemma r1_1_64_14_c_3 : chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_3 0 = false := seqL0_74.2
+def r1_1_64_14_ps_4 : List (ℕ × ℕ) := [(5, 7)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_63 : { _u : Unit // chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_4 0 = false } := ⟨seqL0_62.1, by decide +kernel⟩
-lemma r1_1_64_14_c_4 : chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_4 0 = false := seqL0_63.2
+noncomputable def seqL0_75 : { _u : Unit // chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_4 0 = false } := ⟨seqL0_74.1, by decide +kernel⟩
+lemma r1_1_64_14_c_4 : chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_4 0 = false := seqL0_75.2
+def r1_1_64_14_ps_5 : List (ℕ × ℕ) := [(0, 7)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_64 : { _u : Unit // chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_5 0 = false } := ⟨seqL0_63.1, by decide +kernel⟩
-lemma r1_1_64_14_c_5 : chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_5 0 = false := seqL0_64.2
+noncomputable def seqL0_76 : { _u : Unit // chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_5 0 = false } := ⟨seqL0_75.1, by decide +kernel⟩
+lemma r1_1_64_14_c_5 : chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_5 0 = false := seqL0_76.2
+def r1_1_64_14_ps_6 : List (ℕ × ℕ) := [(3, 7)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_65 : { _u : Unit // chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_6 0 = false } := ⟨seqL0_64.1, by decide +kernel⟩
-lemma r1_1_64_14_c_6 : chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_6 0 = false := seqL0_65.2
+noncomputable def seqL0_77 : { _u : Unit // chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_6 0 = false } := ⟨seqL0_76.1, by decide +kernel⟩
+lemma r1_1_64_14_c_6 : chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_6 0 = false := seqL0_77.2
+def r1_1_64_14_ps_7 : List (ℕ × ℕ) := [(2, 7)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_66 : { _u : Unit // chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_7 0 = false } := ⟨seqL0_65.1, by decide +kernel⟩
-lemma r1_1_64_14_c_7 : chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_7 0 = false := seqL0_66.2
+noncomputable def seqL0_78 : { _u : Unit // chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_7 0 = false } := ⟨seqL0_77.1, by decide +kernel⟩
+lemma r1_1_64_14_c_7 : chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_7 0 = false := seqL0_78.2
+def r1_1_64_14_ps_8 : List (ℕ × ℕ) := [(1, 3)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_67 : { _u : Unit // chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_8 0 = false } := ⟨seqL0_66.1, by decide +kernel⟩
-lemma r1_1_64_14_c_8 : chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_8 0 = false := seqL0_67.2
+noncomputable def seqL0_79 : { _u : Unit // chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_8 0 = false } := ⟨seqL0_78.1, by decide +kernel⟩
+lemma r1_1_64_14_c_8 : chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_8 0 = false := seqL0_79.2
+def r1_1_64_14_ps_9 : List (ℕ × ℕ) := [(1, 7)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_68 : { _u : Unit // chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_9 0 = false } := ⟨seqL0_67.1, by decide +kernel⟩
-lemma r1_1_64_14_c_9 : chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_9 0 = false := seqL0_68.2
+noncomputable def seqL0_80 : { _u : Unit // chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_9 0 = false } := ⟨seqL0_79.1, by decide +kernel⟩
+lemma r1_1_64_14_c_9 : chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_9 0 = false := seqL0_80.2
+def r1_1_64_14_ps_10 : List (ℕ × ℕ) := [(3, 5)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_69 : { _u : Unit // chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_10 0 = false } := ⟨seqL0_68.1, by decide +kernel⟩
-lemma r1_1_64_14_c_10 : chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_10 0 = false := seqL0_69.2
+noncomputable def seqL0_81 : { _u : Unit // chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_10 0 = false } := ⟨seqL0_80.1, by decide +kernel⟩
+lemma r1_1_64_14_c_10 : chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_10 0 = false := seqL0_81.2
+def r1_1_64_14_ps_11 : List (ℕ × ℕ) := [(0, 1)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_70 : { _u : Unit // chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_11 0 = false } := ⟨seqL0_69.1, by decide +kernel⟩
-lemma r1_1_64_14_c_11 : chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_11 0 = false := seqL0_70.2
+noncomputable def seqL0_82 : { _u : Unit // chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_11 0 = false } := ⟨seqL0_81.1, by decide +kernel⟩
+lemma r1_1_64_14_c_11 : chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_11 0 = false := seqL0_82.2
+def r1_1_64_14_ps_12 : List (ℕ × ℕ) := [(0, 5)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_71 : { _u : Unit // chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_12 0 = false } := ⟨seqL0_70.1, by decide +kernel⟩
-lemma r1_1_64_14_c_12 : chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_12 0 = false := seqL0_71.2
+noncomputable def seqL0_83 : { _u : Unit // chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_12 0 = false } := ⟨seqL0_82.1, by decide +kernel⟩
+lemma r1_1_64_14_c_12 : chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_12 0 = false := seqL0_83.2
+def r1_1_64_14_ps_13 : List (ℕ × ℕ) := [(2, 5)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_72 : { _u : Unit // chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_13 0 = false } := ⟨seqL0_71.1, by decide +kernel⟩
-lemma r1_1_64_14_c_13 : chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_13 0 = false := seqL0_72.2
+noncomputable def seqL0_84 : { _u : Unit // chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_13 0 = false } := ⟨seqL0_83.1, by decide +kernel⟩
+lemma r1_1_64_14_c_13 : chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_13 0 = false := seqL0_84.2
+def r1_1_64_14_ps_14 : List (ℕ × ℕ) := [(1, 2)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_73 : { _u : Unit // chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_14 0 = false } := ⟨seqL0_72.1, by decide +kernel⟩
-lemma r1_1_64_14_c_14 : chk [] Q1_1_64_14 64 13 1 r1_1_64_14_H_14 0 = false := seqL0_73.2
-def r1_1_64_14_M : List (ℕ × ℕ) := [(r1_1_64_14_H_0, 1), (r1_1_64_14_H_1, 0), (r1_1_64_14_H_2, 0), (r1_1_64_14_H_3, 0), (r1_1_64_14_H_4, 0), (r1_1_64_14_H_5, 0), (r1_1_64_14_H_6, 0), (r1_1_64_14_H_7, 0), (r1_1_64_14_H_8, 0), (r1_1_64_14_H_9, 0), (r1_1_64_14_H_10, 0), (r1_1_64_14_H_11, 0), (r1_1_64_14_H_12, 0), (r1_1_64_14_H_13, 0), (r1_1_64_14_H_14, 0)]
+noncomputable def seqL0_85 : { _u : Unit // chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_14 0 = false } := ⟨seqL0_84.1, by decide +kernel⟩
+lemma r1_1_64_14_c_14 : chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_14 0 = false := seqL0_85.2
+def r1_1_64_14_ps_15 : List (ℕ × ℕ) := [(0, 3)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_74 : { _u : Unit // mFull r1_1_64_14_M = true } := ⟨seqL0_73.1, by decide +kernel⟩
-lemma r1_1_64_14_full : mFull r1_1_64_14_M = true := seqL0_74.2
-lemma r1_1_64_14_ex : ∃ M : List (ℕ × ℕ), mFull M = true ∧ ∀ p ∈ M, chk [] Q1_1_64_14 64 13 1 p.1 p.2 = false := by
-  refine ⟨r1_1_64_14_M, r1_1_64_14_full, fun p hp => ?_⟩
-  simp only [r1_1_64_14_M, List.mem_cons, List.not_mem_nil, or_false] at hp
-  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+noncomputable def seqL0_86 : { _u : Unit // chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_15 0 = false } := ⟨seqL0_85.1, by decide +kernel⟩
+lemma r1_1_64_14_c_15 : chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_15 0 = false := seqL0_86.2
+def r1_1_64_14_ps_16 : List (ℕ × ℕ) := [(2, 3)]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+noncomputable def seqL0_87 : { _u : Unit // chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_16 0 = false } := ⟨seqL0_86.1, by decide +kernel⟩
+lemma r1_1_64_14_c_16 : chkP Q1_1_64_14 64 13 1 r1_1_64_14_ps_16 0 = false := seqL0_87.2
+def r1_1_64_14_M : List (List (ℕ × ℕ) × ℕ) := [(r1_1_64_14_ps_0, 1), (r1_1_64_14_ps_1, 0), (r1_1_64_14_ps_2, 0), (r1_1_64_14_ps_3, 0), (r1_1_64_14_ps_4, 0), (r1_1_64_14_ps_5, 0), (r1_1_64_14_ps_6, 0), (r1_1_64_14_ps_7, 0), (r1_1_64_14_ps_8, 0), (r1_1_64_14_ps_9, 0), (r1_1_64_14_ps_10, 0), (r1_1_64_14_ps_11, 0), (r1_1_64_14_ps_12, 0), (r1_1_64_14_ps_13, 0), (r1_1_64_14_ps_14, 0), (r1_1_64_14_ps_15, 0), (r1_1_64_14_ps_16, 0)]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+noncomputable def seqL0_88 : { _u : Unit // mFullSym 64 r1_1_64_14_A r1_1_64_14_M = true } := ⟨seqL0_87.1, by decide +kernel⟩
+lemma r1_1_64_14_full : mFullSym 64 r1_1_64_14_A r1_1_64_14_M = true := seqL0_88.2
+lemma r1_1_64_14_hchk : ∀ p ∈ r1_1_64_14_M, chkP Q1_1_64_14 64 13 1 p.1 p.2 = false := by
+  intro p hp; simp only [r1_1_64_14_M, List.mem_cons, List.not_mem_nil, or_false] at hp
+  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact r1_1_64_14_c_0
   · exact r1_1_64_14_c_1
   · exact r1_1_64_14_c_2
@@ -5093,23 +5793,23 @@ lemma r1_1_64_14_ex : ∃ M : List (ℕ × ℕ), mFull M = true ∧ ∀ p ∈ M,
   · exact r1_1_64_14_c_12
   · exact r1_1_64_14_c_13
   · exact r1_1_64_14_c_14
+  · exact r1_1_64_14_c_15
+  · exact r1_1_64_14_c_16
 lemma i1_1_64_14 : ImpB [] 64 14 1 :=
-  imp1_stepPart (L := 13) p1_1_64_14_ok
+  imp1_stepPart_sym (L := 13) p1_1_64_14_ok
     (by intro e he; have h := List.all_eq_true.1 (by decide +kernel : Q1_1_64_14.all (fun x => Nat.ble (13 - x.2) 15) = true) e he; exact Nat.le_of_ble_eq_true h)
-    (impB_mono i1_0_64 (by omega)) i1_1_64_13 Q1_1_64_14_ok r1_1_64_14_ex
+    (impB_mono i1_0_64 (by omega)) i1_1_64_13 Q1_1_64_14_ok r1_1_64_14_hA r1_1_64_14_full r1_1_64_14_hchk
 lemma i1_1_64 : ImpB [] 64 14 1 := i1_1_64_14
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_75 : { _u : Unit // ok0 (pr rt23_0 128) (128, 12) = true } := ⟨seqL0_74.1, by decide +kernel⟩
-lemma r1_0_128_ok : ok0 (pr rt23_0 128) (128, 12) = true := seqL0_75.2
-lemma i1_0_128 : ImpB [] 128 12 0 :=
-  imp0_ok0 r1_0_128_ok (fun x hx => i23_0 x (List.mem_of_mem_filter hx))
+noncomputable def seqL0_89 : { _u : Unit // ok0 (pr rt23_0 128) (128, 12) = true } := ⟨seqL0_88.1, by decide +kernel⟩
+lemma r1_0_128_ok : ok0 (pr rt23_0 128) (128, 12) = true := seqL0_89.2
+lemma i1_0_128 : ImpB [] 128 12 0 := imp0_ok0 r1_0_128_ok (fun x hx => i23_0 x (List.mem_of_mem_filter hx))
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_76 : { _u : Unit // ok1 (pr rt23_1 128) 128 12 12 1 = true } := ⟨seqL0_75.1, by decide +kernel⟩
-lemma r1_1_128_ok : ok1 (pr rt23_1 128) 128 12 12 1 = true := seqL0_76.2
-lemma i1_1_128 : ImpB [] 128 13 1 :=
-  imp1_ok1 (Lstart := 12) (steps := 1) r1_1_128_ok (fun x hx => i23_1 x (List.mem_of_mem_filter hx)) i1_0_128
+noncomputable def seqL0_90 : { _u : Unit // ok1 (pr rt23_1 128) 128 12 12 1 = true } := ⟨seqL0_89.1, by decide +kernel⟩
+lemma r1_1_128_ok : ok1 (pr rt23_1 128) 128 12 12 1 = true := seqL0_90.2
+lemma i1_1_128 : ImpB [] 128 13 1 := imp1_ok1 (Lstart := 12) (steps := 1) r1_1_128_ok (fun x hx => i23_1 x (List.mem_of_mem_filter hx)) i1_0_128
 def rt1_0_reps : List (ℕ × ℕ) := [(1, 13), (2, 12), (4, 12), (8, 12), (32, 12), (64, 13), (128, 12)]
 lemma i1_0_reps : ∀ e ∈ rt1_0_reps, ImpB [] e.1 e.2 0 := by
   intro e he; simp only [rt1_0_reps, List.mem_cons, List.not_mem_nil, or_false] at he
@@ -5132,169 +5832,167 @@ lemma i1_1_reps : ∀ e ∈ rt1_1_reps, ImpB [] e.1 e.2 1 := by
   · exact i1_1_32
   · exact i1_1_64
   · exact i1_1_128
+def rt1_0_base : List (ℕ × ℕ) := rt1_0_reps
+lemma i1_0_base : ∀ e ∈ rt1_0_base, ImpB [] e.1 e.2 0 := i1_0_reps
+def rt1_1_base : List (ℕ × ℕ) := rt1_1_reps
+lemma i1_1_base : ∀ e ∈ rt1_1_base, ImpB [] e.1 e.2 1 := i1_1_reps
 def sym1_0_a0 : List (ℕ × ℕ × ℕ) := [(16, 4, 12)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_77 : { _u : Unit // sym1_0_a0.all (fun s => Nat.beq (phiFull pbit_a0 (mz s.1)) (mz s.2.1)) = true } := ⟨seqL0_76.1, by decide +kernel⟩
-lemma sym1_0_a0_mz : sym1_0_a0.all (fun s => Nat.beq (phiFull pbit_a0 (mz s.1)) (mz s.2.1)) = true := seqL0_77.2
+noncomputable def seqL0_91 : { _u : Unit // sym1_0_a0.all (fun s => Nat.beq (phiFull pbit_a0 (mz s.1)) (mz s.2.1)) = true } := ⟨seqL0_90.1, by decide +kernel⟩
+lemma sym1_0_a0_mz : sym1_0_a0.all (fun s => Nat.beq (phiFull pbit_a0 (mz s.1)) (mz s.2.1)) = true := seqL0_91.2
 def rt1_0_s0 : List (ℕ × ℕ) := sym1_0_a0.map (fun s => (s.1, s.2.2))
-lemma i1_0_s0 : ∀ e ∈ rt1_0_s0, ImpB [] e.1 e.2 0 :=
-  symList_impB aut_0_ok i1_0_reps sym1_0_a0_mz (by decide +kernel)
+lemma i1_0_s0 : ∀ e ∈ rt1_0_s0, ImpB [] e.1 e.2 0 := symList_impB aut_0_ok i1_0_base sym1_0_a0_mz (by decide +kernel)
 def sym1_1_a0 : List (ℕ × ℕ × ℕ) := [(16, 4, 13)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_78 : { _u : Unit // sym1_1_a0.all (fun s => Nat.beq (phiFull pbit_a0 (mz s.1)) (mz s.2.1)) = true } := ⟨seqL0_77.1, by decide +kernel⟩
-lemma sym1_1_a0_mz : sym1_1_a0.all (fun s => Nat.beq (phiFull pbit_a0 (mz s.1)) (mz s.2.1)) = true := seqL0_78.2
+noncomputable def seqL0_92 : { _u : Unit // sym1_1_a0.all (fun s => Nat.beq (phiFull pbit_a0 (mz s.1)) (mz s.2.1)) = true } := ⟨seqL0_91.1, by decide +kernel⟩
+lemma sym1_1_a0_mz : sym1_1_a0.all (fun s => Nat.beq (phiFull pbit_a0 (mz s.1)) (mz s.2.1)) = true := seqL0_92.2
 def rt1_1_s0 : List (ℕ × ℕ) := sym1_1_a0.map (fun s => (s.1, s.2.2))
-lemma i1_1_s0 : ∀ e ∈ rt1_1_s0, ImpB [] e.1 e.2 1 :=
-  symList_impB aut_0_ok i1_1_reps sym1_1_a0_mz (by decide +kernel)
-def rt1_0 : List (ℕ × ℕ) := rt1_0_reps ++ rt1_0_s0
-lemma i1_0 : ∀ e ∈ rt1_0, ImpB [] e.1 e.2 0 := apB0 (i1_0_reps) i1_0_s0
-def rt1_1 : List (ℕ × ℕ) := rt1_1_reps ++ rt1_1_s0
-lemma i1_1 : ∀ e ∈ rt1_1, ImpB [] e.1 e.2 1 := apB1 (i1_1_reps) i1_1_s0
+lemma i1_1_s0 : ∀ e ∈ rt1_1_s0, ImpB [] e.1 e.2 1 := symList_impB aut_0_ok i1_1_base sym1_1_a0_mz (by decide +kernel)
+def rt1_0 : List (ℕ × ℕ) := rt1_0_base ++ rt1_0_s0
+lemma i1_0 : ∀ e ∈ rt1_0, ImpB [] e.1 e.2 0 := apB0 (i1_0_base) i1_0_s0
+def rt1_1 : List (ℕ × ℕ) := rt1_1_base ++ rt1_1_s0
+lemma i1_1 : ∀ e ∈ rt1_1, ImpB [] e.1 e.2 1 := apB1 (i1_1_base) i1_1_s0
 def rt_0 : List (ℕ × ℕ) := rt1_0 ++ rt23_0
 lemma ir_0 : ∀ e ∈ rt_0, ImpB [] e.1 e.2 0 := apB0 i1_0 i23_0
 def rt_1 : List (ℕ × ℕ) := rt1_1 ++ rt23_1
 lemma ir_1 : ∀ e ∈ rt_1, ImpB [] e.1 e.2 1 := apB1 i1_1 i23_1
-def rootQ0 : List (ℕ × ℕ) := [(1, 13), (4, 12), (16, 12), (8, 12), (64, 13), (6, 10), (18, 10), (10, 10), (12, 9), (24, 9), (20, 9), (34, 10), (36, 9), (48, 9), (132, 9), (144, 9), (160, 11), (14, 7), (26, 7), (22, 6), (28, 6), (38, 7), (50, 7), (42, 8), (138, 8)]
+def rootQ0 : List (ℕ × ℕ) := [(1, 13), (2, 12), (4, 12), (16, 12), (8, 12), (32, 12), (64, 13), (128, 12), (3, 10), (5, 10), (17, 10), (6, 10), (18, 10), (9, 9), (33, 9), (36, 9), (48, 9), (132, 9), (144, 9), (10, 10), (12, 9), (24, 9), (20, 9), (34, 10), (40, 9), (65, 10), (129, 10), (66, 10), (68, 10), (80, 10), (72, 10), (96, 10), (130, 9), (136, 9), (160, 11), (192, 10), (7, 7), (19, 7), (11, 7), (13, 6), (25, 6), (14, 7), (26, 7), (21, 7), (22, 6), (28, 6), (35, 7), (37, 6), (49, 6), (38, 7), (50, 7), (41, 6), (42, 8), (44, 6), (56, 6), (52, 6), (67, 7), (69, 7), (81, 7), (70, 7), (82, 7), (73, 8), (74, 8), (76, 7), (88, 7), (84, 7), (97, 7), (98, 7), (100, 7), (112, 7), (104, 8), (131, 7), (133, 7), (145, 7), (134, 6), (146, 6), (137, 7), (138, 8), (140, 6), (152, 6), (148, 6), (161, 8), (162, 8), (164, 8), (176, 8), (168, 8), (193, 6), (194, 7), (196, 7), (208, 7), (200, 7), (224, 6)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_79 : { _u : Unit // pOk 0 rootQ0 = true } := ⟨seqL0_78.1, by decide +kernel⟩
-lemma root_p0 : pOk 0 rootQ0 = true := seqL0_79.2
+noncomputable def seqL0_93 : { _u : Unit // pOk 0 rootQ0 = true } := ⟨seqL0_92.1, by decide +kernel⟩
+lemma root_p0 : pOk 0 rootQ0 = true := seqL0_93.2
 lemma rootQ0_ok : ∀ e ∈ rootQ0, ImpB [] e.1 e.2 0 := sub_impB ir_0 (by decide +kernel)
-def iroot0_H_0 : Nat := 0x7fffffff
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_80 : { _u : Unit // chk [] rootQ0 0 14 0 iroot0_H_0 1 = false } := ⟨seqL0_79.1, by decide +kernel⟩
-lemma iroot0_c_0 : chk [] rootQ0 0 14 0 iroot0_H_0 1 = false := seqL0_80.2
-def iroot0_M : List (ℕ × ℕ) := [(iroot0_H_0, 1)]
+noncomputable def seqL0_94 : { _u : Unit // Nat.beq (phiFull pbit_a0 (mz 0)) (mz 0) = true } := ⟨seqL0_93.1, by decide +kernel⟩
+lemma gSym_0_Z0_mz : Nat.beq (phiFull pbit_a0 (mz 0)) (mz 0) = true := seqL0_94.2
+lemma gSym_0_Z0 : symOk pbit_a0 sig_a0 0 0 = true := symOk_of_aut aut_0_ok gSym_0_Z0_mz
+def iroot0_A : List (List ℕ × List ℕ) := [(pbit_a0, sig_a0)]
+lemma iroot0_hA : ∀ g ∈ iroot0_A, symOk g.1 g.2 0 0 = true := by
+  intro g hg; simp only [iroot0_A, List.mem_cons, List.not_mem_nil, or_false] at hg
+  rcases hg with rfl
+  · exact gSym_0_Z0
+def iroot0_ps_0 : List (ℕ × ℕ) := [(0, 1), (0, 2), (0, 3), (0, 5), (0, 6), (0, 7), (1, 6), (2, 6), (3, 6), (5, 6), (5, 7), (6, 7), (2, 3), (2, 4), (1, 2), (2, 7), (3, 7), (2, 5), (1, 3), (1, 7), (1, 5), (3, 5)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_81 : { _u : Unit // mFull iroot0_M = true } := ⟨seqL0_80.1, by decide +kernel⟩
-lemma iroot0_full : mFull iroot0_M = true := seqL0_81.2
-lemma iroot0_ex : ∃ M : List (ℕ × ℕ), mFull M = true ∧ ∀ p ∈ M, chk [] rootQ0 0 14 0 p.1 p.2 = false := by
-  refine ⟨iroot0_M, iroot0_full, fun p hp => ?_⟩
-  simp only [iroot0_M, List.mem_cons, List.not_mem_nil, or_false] at hp
+noncomputable def seqL0_95 : { _u : Unit // chkP rootQ0 0 14 0 iroot0_ps_0 1 = false } := ⟨seqL0_94.1, by decide +kernel⟩
+lemma iroot0_c_0 : chkP rootQ0 0 14 0 iroot0_ps_0 1 = false := seqL0_95.2
+def iroot0_M : List (List (ℕ × ℕ) × ℕ) := [(iroot0_ps_0, 1)]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+noncomputable def seqL0_96 : { _u : Unit // mFullSym 0 iroot0_A iroot0_M = true } := ⟨seqL0_95.1, by decide +kernel⟩
+lemma iroot0_full : mFullSym 0 iroot0_A iroot0_M = true := seqL0_96.2
+lemma iroot0_hchk : ∀ p ∈ iroot0_M, chkP rootQ0 0 14 0 p.1 p.2 = false := by
+  intro p hp; simp only [iroot0_M, List.mem_cons, List.not_mem_nil, or_false] at hp
   rcases hp with rfl
   · exact iroot0_c_0
 lemma iroot0 : ImpB [] 0 15 0 :=
-  imp0_of root_p0 (by intro e he; have h := List.all_eq_true.1 (by decide +kernel : rootQ0.all (fun x => Nat.ble (14 - x.2) 15) = true) e he; exact Nat.le_of_ble_eq_true h) rootQ0_ok (Or.inr iroot0_ex)
+  imp0_of_sym root_p0 (by intro e he; have h := List.all_eq_true.1 (by decide +kernel : rootQ0.all (fun x => Nat.ble (14 - x.2) 15) = true) e he; exact Nat.le_of_ble_eq_true h) rootQ0_ok iroot0_hA iroot0_full iroot0_hchk
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_82 : { _u : Unit // pOk 0 rt_1 = true } := ⟨seqL0_81.1, by decide +kernel⟩
-lemma root_p1_base : pOk 0 rt_1 = true := seqL0_82.2
-lemma iroot1_base : ImpB [] 0 14 1 :=
-  imp1_of_sub root_p1_base ir_1 (by decide +kernel)
-def rootQ1_15 : List (ℕ × ℕ) := [(1, 13), (2, 13), (4, 13), (16, 13), (8, 13), (32, 13), (64, 14), (128, 13), (3, 11), (5, 11), (17, 11), (6, 11), (18, 11), (9, 10), (10, 11), (12, 10), (24, 10), (20, 10), (33, 10), (34, 11), (36, 10), (48, 10), (40, 10), (65, 11), (66, 11), (68, 11), (80, 11), (72, 11), (96, 11), (129, 11), (130, 10), (132, 10), (144, 10), (136, 10), (160, 12), (192, 11), (7, 8), (19, 8), (11, 8), (13, 7), (25, 7), (14, 8), (26, 8), (21, 8), (22, 7), (28, 7), (35, 8), (37, 7), (49, 7), (38, 8), (50, 8), (41, 7), (42, 9), (44, 7), (56, 7), (52, 7), (67, 8), (69, 8), (81, 8), (70, 8), (82, 8), (73, 9), (74, 9), (76, 8), (88, 8), (84, 8), (97, 8), (98, 8), (100, 8), (112, 8), (104, 9), (131, 8), (133, 8), (145, 8), (134, 7), (146, 7), (137, 8), (138, 9), (140, 7), (152, 7), (148, 7), (161, 9), (162, 9), (164, 9), (176, 9), (168, 9), (193, 7), (194, 8), (196, 8), (208, 8), (200, 8), (224, 7)]
+noncomputable def seqL0_97 : { _u : Unit // pOk 0 rt_1 = true } := ⟨seqL0_96.1, by decide +kernel⟩
+lemma root_p1_base : pOk 0 rt_1 = true := seqL0_97.2
+lemma iroot1_base : ImpB [] 0 14 1 := imp1_of_sub root_p1_base ir_1 (by decide +kernel)
+def rootQ1_15 : List (ℕ × ℕ) := [(1, 13), (2, 13), (4, 13), (16, 13), (8, 13), (32, 13), (64, 14), (128, 13), (3, 11), (5, 11), (17, 11), (6, 11), (18, 11), (9, 10), (33, 10), (36, 10), (48, 10), (132, 10), (144, 10), (10, 11), (12, 10), (24, 10), (20, 10), (34, 11), (40, 10), (65, 11), (129, 11), (66, 11), (68, 11), (80, 11), (72, 11), (96, 11), (130, 10), (136, 10), (160, 12), (192, 11), (7, 8), (19, 8), (11, 8), (13, 7), (25, 7), (14, 8), (26, 8), (21, 8), (22, 7), (28, 7), (35, 8), (37, 7), (49, 7), (38, 8), (50, 8), (41, 7), (42, 9), (44, 7), (56, 7), (52, 7), (67, 8), (69, 8), (81, 8), (70, 8), (82, 8), (73, 9), (74, 9), (76, 8), (88, 8), (84, 8), (97, 8), (98, 8), (100, 8), (112, 8), (104, 9), (131, 8), (133, 8), (145, 8), (134, 7), (146, 7), (137, 8), (138, 9), (140, 7), (152, 7), (148, 7), (161, 9), (162, 9), (164, 9), (176, 9), (168, 9), (193, 7), (194, 8), (196, 8), (208, 8), (200, 8), (224, 7)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_83 : { _u : Unit // pOk 0 rootQ1_15 = true } := ⟨seqL0_82.1, by decide +kernel⟩
-lemma root_p1_15 : pOk 0 rootQ1_15 = true := seqL0_83.2
+noncomputable def seqL0_98 : { _u : Unit // pOk 0 rootQ1_15 = true } := ⟨seqL0_97.1, by decide +kernel⟩
+lemma root_p1_15 : pOk 0 rootQ1_15 = true := seqL0_98.2
 lemma rootQ1_15_ok : ∀ e ∈ rootQ1_15, ImpB [] e.1 e.2 1 := sub_impB ir_1 (by decide +kernel)
-def iroot1_15_H_0 : Nat := 0x7fffffff
+def iroot1_15_A : List (List ℕ × List ℕ) := [(pbit_a0, sig_a0)]
+lemma iroot1_15_hA : ∀ g ∈ iroot1_15_A, symOk g.1 g.2 0 0 = true := by
+  intro g hg; simp only [iroot1_15_A, List.mem_cons, List.not_mem_nil, or_false] at hg
+  rcases hg with rfl
+  · exact gSym_0_Z0
+def iroot1_15_ps_0 : List (ℕ × ℕ) := [(0, 1), (0, 2), (0, 3), (0, 5), (0, 6), (0, 7), (1, 2), (1, 3), (1, 5), (1, 6), (1, 7), (2, 3), (2, 4), (2, 5), (2, 6), (2, 7), (3, 5), (3, 6), (3, 7), (5, 6), (5, 7), (6, 7)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_84 : { _u : Unit // chk [] rootQ1_15 0 14 1 iroot1_15_H_0 1 = false } := ⟨seqL0_83.1, by decide +kernel⟩
-lemma iroot1_15_c_0 : chk [] rootQ1_15 0 14 1 iroot1_15_H_0 1 = false := seqL0_84.2
-def iroot1_15_M : List (ℕ × ℕ) := [(iroot1_15_H_0, 1)]
+noncomputable def seqL0_99 : { _u : Unit // chkP rootQ1_15 0 14 1 iroot1_15_ps_0 1 = false } := ⟨seqL0_98.1, by decide +kernel⟩
+lemma iroot1_15_c_0 : chkP rootQ1_15 0 14 1 iroot1_15_ps_0 1 = false := seqL0_99.2
+def iroot1_15_M : List (List (ℕ × ℕ) × ℕ) := [(iroot1_15_ps_0, 1)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_85 : { _u : Unit // mFull iroot1_15_M = true } := ⟨seqL0_84.1, by decide +kernel⟩
-lemma iroot1_15_full : mFull iroot1_15_M = true := seqL0_85.2
-lemma iroot1_15_ex : ∃ M : List (ℕ × ℕ), mFull M = true ∧ ∀ p ∈ M, chk [] rootQ1_15 0 14 1 p.1 p.2 = false := by
-  refine ⟨iroot1_15_M, iroot1_15_full, fun p hp => ?_⟩
-  simp only [iroot1_15_M, List.mem_cons, List.not_mem_nil, or_false] at hp
+noncomputable def seqL0_100 : { _u : Unit // mFullSym 0 iroot1_15_A iroot1_15_M = true } := ⟨seqL0_99.1, by decide +kernel⟩
+lemma iroot1_15_full : mFullSym 0 iroot1_15_A iroot1_15_M = true := seqL0_100.2
+lemma iroot1_15_hchk : ∀ p ∈ iroot1_15_M, chkP rootQ1_15 0 14 1 p.1 p.2 = false := by
+  intro p hp; simp only [iroot1_15_M, List.mem_cons, List.not_mem_nil, or_false] at hp
   rcases hp with rfl
   · exact iroot1_15_c_0
 lemma iroot1_15 : ImpB [] 0 15 1 :=
-  imp1_stepPart (L := 14) root_p1_15
+  imp1_stepPart_sym (L := 14) root_p1_15
     (by intro e he; have h := List.all_eq_true.1 (by decide +kernel : rootQ1_15.all (fun x => Nat.ble (14 - x.2) 15) = true) e he; exact Nat.le_of_ble_eq_true h)
-    (impB_mono iroot0 (by omega)) iroot1_base rootQ1_15_ok iroot1_15_ex
-def rootQ1_16 : List (ℕ × ℕ) := [(1, 13), (2, 13), (4, 13), (16, 13), (8, 13), (64, 14), (3, 11), (5, 11), (17, 11), (6, 11), (18, 11), (9, 10), (10, 11), (12, 10), (24, 10), (20, 10), (33, 10), (34, 11), (36, 10), (48, 10), (129, 11), (132, 10), (144, 10), (160, 12), (7, 8), (19, 8), (11, 8), (13, 7), (25, 7), (14, 8), (26, 8), (21, 8), (22, 7), (28, 7), (35, 8), (37, 7), (49, 7), (38, 8), (50, 8), (42, 9), (44, 7), (56, 7), (52, 7), (131, 8), (133, 8), (145, 8), (137, 8), (138, 9), (140, 7), (152, 7), (148, 7)]
+    (impB_mono iroot0 (by omega)) iroot1_base rootQ1_15_ok iroot1_15_hA iroot1_15_full iroot1_15_hchk
+def rootQ1_16 : List (ℕ × ℕ) := [(1, 13), (2, 13), (4, 13), (16, 13), (8, 13), (64, 14), (3, 11), (5, 11), (17, 11), (6, 11), (18, 11), (9, 10), (33, 10), (36, 10), (48, 10), (132, 10), (144, 10), (10, 11), (12, 10), (24, 10), (20, 10), (34, 11), (129, 11), (160, 12), (7, 8), (19, 8), (11, 8), (13, 7), (25, 7), (14, 8), (26, 8), (21, 8), (22, 7), (28, 7), (35, 8), (37, 7), (38, 8), (50, 8), (42, 9), (44, 7), (56, 7), (52, 7), (131, 8), (133, 8), (145, 8), (137, 8), (138, 9), (140, 7), (152, 7), (148, 7)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_86 : { _u : Unit // pOk 0 rootQ1_16 = true } := ⟨seqL0_85.1, by decide +kernel⟩
-lemma root_p1_16 : pOk 0 rootQ1_16 = true := seqL0_86.2
+noncomputable def seqL0_101 : { _u : Unit // pOk 0 rootQ1_16 = true } := ⟨seqL0_100.1, by decide +kernel⟩
+lemma root_p1_16 : pOk 0 rootQ1_16 = true := seqL0_101.2
 lemma rootQ1_16_ok : ∀ e ∈ rootQ1_16, ImpB [] e.1 e.2 1 := sub_impB ir_1 (by decide +kernel)
-def iroot1_16_H_0 : Nat := 0x7db52a2b
-def iroot1_16_H_1 : Nat := 0x8000
-def iroot1_16_H_2 : Nat := 0x4
-def iroot1_16_H_3 : Nat := 0x400
-def iroot1_16_H_4 : Nat := 0x80
-def iroot1_16_H_5 : Nat := 0x80000
-def iroot1_16_H_6 : Nat := 0x4000
-def iroot1_16_H_7 : Nat := 0x20000
-def iroot1_16_H_8 : Nat := 0x400000
-def iroot1_16_H_9 : Nat := 0x10
-def iroot1_16_H_10 : Nat := 0x2000000
-def iroot1_16_H_11 : Nat := 0x1000
-def iroot1_16_H_12 : Nat := 0x100
-def iroot1_16_H_13 : Nat := 0x40
+def iroot1_16_A : List (List ℕ × List ℕ) := [(pbit_a0, sig_a0)]
+lemma iroot1_16_hA : ∀ g ∈ iroot1_16_A, symOk g.1 g.2 0 0 = true := by
+  intro g hg; simp only [iroot1_16_A, List.mem_cons, List.not_mem_nil, or_false] at hg
+  rcases hg with rfl
+  · exact gSym_0_Z0
+def iroot1_16_ps_0 : List (ℕ × ℕ) := [(0, 6), (1, 6), (2, 6), (3, 6), (5, 6), (5, 7), (6, 7), (2, 4)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_87 : { _u : Unit // chk [] rootQ1_16 0 15 1 iroot1_16_H_0 1 = false } := ⟨seqL0_86.1, by decide +kernel⟩
-lemma iroot1_16_c_0 : chk [] rootQ1_16 0 15 1 iroot1_16_H_0 1 = false := seqL0_87.2
+noncomputable def seqL0_102 : { _u : Unit // chkP rootQ1_16 0 15 1 iroot1_16_ps_0 1 = false } := ⟨seqL0_101.1, by decide +kernel⟩
+lemma iroot1_16_c_0 : chkP rootQ1_16 0 15 1 iroot1_16_ps_0 1 = false := seqL0_102.2
+def iroot1_16_ps_1 : List (ℕ × ℕ) := [(0, 3)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_88 : { _u : Unit // chk [] rootQ1_16 0 15 1 iroot1_16_H_1 0 = false } := ⟨seqL0_87.1, by decide +kernel⟩
-lemma iroot1_16_c_1 : chk [] rootQ1_16 0 15 1 iroot1_16_H_1 0 = false := seqL0_88.2
+noncomputable def seqL0_103 : { _u : Unit // chkP rootQ1_16 0 15 1 iroot1_16_ps_1 0 = false } := ⟨seqL0_102.1, by decide +kernel⟩
+lemma iroot1_16_c_1 : chkP rootQ1_16 0 15 1 iroot1_16_ps_1 0 = false := seqL0_103.2
+def iroot1_16_ps_2 : List (ℕ × ℕ) := [(0, 1)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_89 : { _u : Unit // chk [] rootQ1_16 0 15 1 iroot1_16_H_2 0 = false } := ⟨seqL0_88.1, by decide +kernel⟩
-lemma iroot1_16_c_2 : chk [] rootQ1_16 0 15 1 iroot1_16_H_2 0 = false := seqL0_89.2
+noncomputable def seqL0_104 : { _u : Unit // chkP rootQ1_16 0 15 1 iroot1_16_ps_2 0 = false } := ⟨seqL0_103.1, by decide +kernel⟩
+lemma iroot1_16_c_2 : chkP rootQ1_16 0 15 1 iroot1_16_ps_2 0 = false := seqL0_104.2
+def iroot1_16_ps_3 : List (ℕ × ℕ) := [(2, 7)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_90 : { _u : Unit // chk [] rootQ1_16 0 15 1 iroot1_16_H_3 0 = false } := ⟨seqL0_89.1, by decide +kernel⟩
-lemma iroot1_16_c_3 : chk [] rootQ1_16 0 15 1 iroot1_16_H_3 0 = false := seqL0_90.2
+noncomputable def seqL0_105 : { _u : Unit // chkP rootQ1_16 0 15 1 iroot1_16_ps_3 0 = false } := ⟨seqL0_104.1, by decide +kernel⟩
+lemma iroot1_16_c_3 : chkP rootQ1_16 0 15 1 iroot1_16_ps_3 0 = false := seqL0_105.2
+def iroot1_16_ps_4 : List (ℕ × ℕ) := [(2, 3)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_91 : { _u : Unit // chk [] rootQ1_16 0 15 1 iroot1_16_H_4 0 = false } := ⟨seqL0_90.1, by decide +kernel⟩
-lemma iroot1_16_c_4 : chk [] rootQ1_16 0 15 1 iroot1_16_H_4 0 = false := seqL0_91.2
+noncomputable def seqL0_106 : { _u : Unit // chkP rootQ1_16 0 15 1 iroot1_16_ps_4 0 = false } := ⟨seqL0_105.1, by decide +kernel⟩
+lemma iroot1_16_c_4 : chkP rootQ1_16 0 15 1 iroot1_16_ps_4 0 = false := seqL0_106.2
+def iroot1_16_ps_5 : List (ℕ × ℕ) := [(1, 2), (1, 5)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_92 : { _u : Unit // chk [] rootQ1_16 0 15 1 iroot1_16_H_5 0 = false } := ⟨seqL0_91.1, by decide +kernel⟩
-lemma iroot1_16_c_5 : chk [] rootQ1_16 0 15 1 iroot1_16_H_5 0 = false := seqL0_92.2
+noncomputable def seqL0_107 : { _u : Unit // chkP rootQ1_16 0 15 1 iroot1_16_ps_5 0 = false } := ⟨seqL0_106.1, by decide +kernel⟩
+lemma iroot1_16_c_5 : chkP rootQ1_16 0 15 1 iroot1_16_ps_5 0 = false := seqL0_107.2
+def iroot1_16_ps_6 : List (ℕ × ℕ) := [(0, 2), (3, 5)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_93 : { _u : Unit // chk [] rootQ1_16 0 15 1 iroot1_16_H_6 0 = false } := ⟨seqL0_92.1, by decide +kernel⟩
-lemma iroot1_16_c_6 : chk [] rootQ1_16 0 15 1 iroot1_16_H_6 0 = false := seqL0_93.2
+noncomputable def seqL0_108 : { _u : Unit // chkP rootQ1_16 0 15 1 iroot1_16_ps_6 0 = false } := ⟨seqL0_107.1, by decide +kernel⟩
+lemma iroot1_16_c_6 : chkP rootQ1_16 0 15 1 iroot1_16_ps_6 0 = false := seqL0_108.2
+def iroot1_16_ps_7 : List (ℕ × ℕ) := [(2, 5), (1, 7)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_94 : { _u : Unit // chk [] rootQ1_16 0 15 1 iroot1_16_H_7 0 = false } := ⟨seqL0_93.1, by decide +kernel⟩
-lemma iroot1_16_c_7 : chk [] rootQ1_16 0 15 1 iroot1_16_H_7 0 = false := seqL0_94.2
+noncomputable def seqL0_109 : { _u : Unit // chkP rootQ1_16 0 15 1 iroot1_16_ps_7 0 = false } := ⟨seqL0_108.1, by decide +kernel⟩
+lemma iroot1_16_c_7 : chkP rootQ1_16 0 15 1 iroot1_16_ps_7 0 = false := seqL0_109.2
+def iroot1_16_ps_8 : List (ℕ × ℕ) := [(0, 5), (3, 7)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_95 : { _u : Unit // chk [] rootQ1_16 0 15 1 iroot1_16_H_8 0 = false } := ⟨seqL0_94.1, by decide +kernel⟩
-lemma iroot1_16_c_8 : chk [] rootQ1_16 0 15 1 iroot1_16_H_8 0 = false := seqL0_95.2
+noncomputable def seqL0_110 : { _u : Unit // chkP rootQ1_16 0 15 1 iroot1_16_ps_8 0 = false } := ⟨seqL0_109.1, by decide +kernel⟩
+lemma iroot1_16_c_8 : chkP rootQ1_16 0 15 1 iroot1_16_ps_8 0 = false := seqL0_110.2
+def iroot1_16_ps_9 : List (ℕ × ℕ) := [(1, 3), (0, 7)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_96 : { _u : Unit // chk [] rootQ1_16 0 15 1 iroot1_16_H_9 0 = false } := ⟨seqL0_95.1, by decide +kernel⟩
-lemma iroot1_16_c_9 : chk [] rootQ1_16 0 15 1 iroot1_16_H_9 0 = false := seqL0_96.2
+noncomputable def seqL0_111 : { _u : Unit // chkP rootQ1_16 0 15 1 iroot1_16_ps_9 0 = false } := ⟨seqL0_110.1, by decide +kernel⟩
+lemma iroot1_16_c_9 : chkP rootQ1_16 0 15 1 iroot1_16_ps_9 0 = false := seqL0_111.2
+def iroot1_16_M : List (List (ℕ × ℕ) × ℕ) := [(iroot1_16_ps_0, 1), (iroot1_16_ps_1, 0), (iroot1_16_ps_2, 0), (iroot1_16_ps_3, 0), (iroot1_16_ps_4, 0), (iroot1_16_ps_5, 0), (iroot1_16_ps_6, 0), (iroot1_16_ps_7, 0), (iroot1_16_ps_8, 0), (iroot1_16_ps_9, 0)]
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-noncomputable def seqL0_97 : { _u : Unit // chk [] rootQ1_16 0 15 1 iroot1_16_H_10 0 = false } := ⟨seqL0_96.1, by decide +kernel⟩
-lemma iroot1_16_c_10 : chk [] rootQ1_16 0 15 1 iroot1_16_H_10 0 = false := seqL0_97.2
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-noncomputable def seqL0_98 : { _u : Unit // chk [] rootQ1_16 0 15 1 iroot1_16_H_11 0 = false } := ⟨seqL0_97.1, by decide +kernel⟩
-lemma iroot1_16_c_11 : chk [] rootQ1_16 0 15 1 iroot1_16_H_11 0 = false := seqL0_98.2
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-noncomputable def seqL0_99 : { _u : Unit // chk [] rootQ1_16 0 15 1 iroot1_16_H_12 0 = false } := ⟨seqL0_98.1, by decide +kernel⟩
-lemma iroot1_16_c_12 : chk [] rootQ1_16 0 15 1 iroot1_16_H_12 0 = false := seqL0_99.2
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-noncomputable def seqL0_100 : { _u : Unit // chk [] rootQ1_16 0 15 1 iroot1_16_H_13 0 = false } := ⟨seqL0_99.1, by decide +kernel⟩
-lemma iroot1_16_c_13 : chk [] rootQ1_16 0 15 1 iroot1_16_H_13 0 = false := seqL0_100.2
-def iroot1_16_M : List (ℕ × ℕ) := [(iroot1_16_H_0, 1), (iroot1_16_H_1, 0), (iroot1_16_H_2, 0), (iroot1_16_H_3, 0), (iroot1_16_H_4, 0), (iroot1_16_H_5, 0), (iroot1_16_H_6, 0), (iroot1_16_H_7, 0), (iroot1_16_H_8, 0), (iroot1_16_H_9, 0), (iroot1_16_H_10, 0), (iroot1_16_H_11, 0), (iroot1_16_H_12, 0), (iroot1_16_H_13, 0)]
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-noncomputable def seqL0_101 : { _u : Unit // mFull iroot1_16_M = true } := ⟨seqL0_100.1, by decide +kernel⟩
-lemma iroot1_16_full : mFull iroot1_16_M = true := seqL0_101.2
-lemma iroot1_16_ex : ∃ M : List (ℕ × ℕ), mFull M = true ∧ ∀ p ∈ M, chk [] rootQ1_16 0 15 1 p.1 p.2 = false := by
-  refine ⟨iroot1_16_M, iroot1_16_full, fun p hp => ?_⟩
-  simp only [iroot1_16_M, List.mem_cons, List.not_mem_nil, or_false] at hp
-  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+noncomputable def seqL0_112 : { _u : Unit // mFullSym 0 iroot1_16_A iroot1_16_M = true } := ⟨seqL0_111.1, by decide +kernel⟩
+lemma iroot1_16_full : mFullSym 0 iroot1_16_A iroot1_16_M = true := seqL0_112.2
+lemma iroot1_16_hchk : ∀ p ∈ iroot1_16_M, chkP rootQ1_16 0 15 1 p.1 p.2 = false := by
+  intro p hp; simp only [iroot1_16_M, List.mem_cons, List.not_mem_nil, or_false] at hp
+  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact iroot1_16_c_0
   · exact iroot1_16_c_1
   · exact iroot1_16_c_2
@@ -5305,14 +6003,10 @@ lemma iroot1_16_ex : ∃ M : List (ℕ × ℕ), mFull M = true ∧ ∀ p ∈ M, 
   · exact iroot1_16_c_7
   · exact iroot1_16_c_8
   · exact iroot1_16_c_9
-  · exact iroot1_16_c_10
-  · exact iroot1_16_c_11
-  · exact iroot1_16_c_12
-  · exact iroot1_16_c_13
 lemma iroot1_16 : ImpB [] 0 16 1 :=
-  imp1_stepPart (L := 15) root_p1_16
+  imp1_stepPart_sym (L := 15) root_p1_16
     (by intro e he; have h := List.all_eq_true.1 (by decide +kernel : rootQ1_16.all (fun x => Nat.ble (15 - x.2) 15) = true) e he; exact Nat.le_of_ble_eq_true h)
-    (impB_mono iroot0 (by omega)) iroot1_15 rootQ1_16_ok iroot1_16_ex
+    (impB_mono iroot0 (by omega)) iroot1_15 rootQ1_16_ok iroot1_16_hA iroot1_16_full iroot1_16_hchk
 lemma iroot_final : ImpB [] 0 16 1 := iroot1_16
 
 open PEqualNP.CircuitLowerBounds PEqualNP.MetaComplexity
